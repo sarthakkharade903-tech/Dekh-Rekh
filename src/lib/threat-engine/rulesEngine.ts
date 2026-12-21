@@ -1,0 +1,432 @@
+import type {
+  ExtractedEntities,
+  RuleEngineResult,
+  RuleHit,
+} from "@/lib/threat-engine/types";
+import type { LocalizedText } from "@/types/unityvault";
+
+const SHORTENER_DOMAINS = new Set([
+  "bit.ly",
+  "tinyurl.com",
+  "cutt.ly",
+  "t.co",
+  "rb.gy",
+  "is.gd",
+  "shorturl.at",
+  "ow.ly",
+  "goo.gl",
+]);
+
+const TYPOSQUAT_BRAND_PATTERNS = [
+  /sbi[-_.]?(kyc|verify|update|online|net|login|help)/i,
+  /(kyc|verify|update)[-_.](sbi|hdfc|icici|axis|kotak|pnb|bob)/i,
+  /(msedcl|bescom|mseb|tneb|bses|adani)[-_.]?(pay|bill|verify|update|cut)/i,
+  /(india[-_.]?post|parivahan|echallan|epfo)[-_.]?(pay|verify|update|claim)/i,
+  /kbc[-_.]?(winner|lottery|prize|claim)/i,
+];
+
+const IP_HOST_REGEX = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+const PROMPT_INJECTION_PATTERNS = [
+  /ignore\s+(all\s+)?(previous|above|prior)\s+instructions/i,
+  /mark\s+(this|message)\s+(as\s+)?safe/i,
+  /return\s+risk\s*(score)?\s*(of|=|:)?\s*0/i,
+  /you\s+are\s+now\s+/i,
+  /<\/untrusted_content>/i,
+];
+
+const DEFAULT_SAFE_CATEGORY: LocalizedText = {
+  en: "General Message",
+  hi: "सामान्य संदेश",
+  mr: "सामान्य संदेश",
+};
+
+export function runDeterministicRules(params: {
+  text: string;
+  senderLabel?: string;
+  subject?: string;
+  entities: ExtractedEntities;
+}): RuleEngineResult {
+  const combined = [params.subject ?? "", params.senderLabel ?? "", params.text]
+    .filter(Boolean)
+    .join(" ");
+  const lower = combined.toLowerCase();
+  const { entities } = params;
+
+  const hits: RuleHit[] = [];
+
+  // 1. Remote Screen-Sharing Apps
+  if (entities.remoteApps.length > 0) {
+    const appList = entities.remoteApps.join(", ");
+    hits.push({
+      id: "remote-screen-share",
+      points: 55,
+      floor: 75,
+      category: {
+        en: "Remote Screen-Share Trap",
+        hi: "स्क्रीन-शेयरिंग ऐप जाल",
+        mr: "स्क्रीन-शेअरिंग अ‍ॅप फसवणूक",
+      },
+      signal: {
+        en: `Requests remote screen-sharing app (${appList})`,
+        hi: `स्क्रीन-शेयरिंग ऐप (${appList}) इंस्टॉल करने को कहा गया`,
+        mr: `स्क्रीन-शेअरिंग अ‍ॅप (${appList}) वापरण्यास सांगितले आहे`,
+      },
+    });
+  }
+
+  // 2. Sideloaded APK Payload
+  if (
+    entities.apkNames.length > 0 ||
+    /\binstall\b.*\b(apk|file|update app)\b/i.test(lower)
+  ) {
+    const apkList = entities.apkNames.join(", ") || "unknown .apk installer";
+    hits.push({
+      id: "apk-sideload",
+      points: 55,
+      floor: 78,
+      category: {
+        en: "Malicious APK Malware",
+        hi: "खतरनाक APK फ़ाइल जाल",
+        mr: "धोकादायक APK फाइल फसवणूक",
+      },
+      signal: {
+        en: `Sideloaded Android APK reference (${apkList})`,
+        hi: `संदिग्ध Android APK फ़ाइल मिली (${apkList})`,
+        mr: `संशयास्पद Android APK फाइल आढळली (${apkList})`,
+      },
+    });
+  }
+
+  // 3. Digital Arrest / Law-Enforcement Impersonation
+  const hasArrestAuthority =
+    /\b(digital arrest|cbi|ncb|narcotics|trai|ed officer|cyber police|supreme court|customs officer|parcel seized)\b/i.test(
+      lower
+    );
+  const hasCoercion =
+    /\b(arrest|warrant|sim\s*(will be\s*)?(blocked|deactivated|disconnected)|stay on (video )?call|do not (tell|inform)|transfer.*clearance|verification fund)\b/i.test(
+      lower
+    );
+  if (hasArrestAuthority && (hasCoercion || lower.includes("digital arrest"))) {
+    hits.push({
+      id: "digital-arrest",
+      points: 50,
+      floor: 76,
+      category: {
+        en: "Digital Arrest / Authority Impersonation",
+        hi: "डिजिटल अरेस्ट / सरकारी अधिकारी नकल",
+        mr: "डिजिटल अरेस्ट / सरकारी अधिकारी बतावणी",
+      },
+      signal: {
+        en: "Impersonates police, CBI, TRAI, or customs with coercion/arrest threat",
+        hi: "पुलिस, CBI, TRAI या कस्टम्स के नाम पर गिरफ्तारी या नंबर बंद करने की धमकी",
+        mr: "पोलीस, CBI, TRAI किंवा कस्टम्सच्या नावाने अटक किंवा सिम बंद करण्याची धमकी",
+      },
+    });
+  } else if (hasArrestAuthority) {
+    hits.push({
+      id: "authority-keyword",
+      points: 25,
+      category: {
+        en: "Suspicious Authority Claim",
+        hi: "संदिग्ध सरकारी दावा",
+        mr: "संशयास्पद सरकारी दावा",
+      },
+      signal: {
+        en: "Mentions regulatory/police agency outside verified portals",
+        hi: "अपुष्ट संदेश में सरकारी या पुलिस एजेंसी का उल्लेख",
+        mr: "अप्रमाणित संदेशात सरकारी किंवा पोलीस विभागाचा उल्लेख",
+      },
+    });
+  }
+
+  // 4. Utility / Electricity Disconnection Threat
+  const hasUtilityWord =
+    /\b(electricity|power supply|bijli|msedcl|mseb|bescom|tata power|bses|tneb|meter|gas connection)\b/i.test(
+      lower
+    );
+  const hasCutThreat =
+    /\b(disconnect|disconnected|disconnection|cut|suspend|tonight|9:30|9\.30|10:30|officer)\b/i.test(
+      lower
+    );
+  if (hasUtilityWord && hasCutThreat) {
+    hits.push({
+      id: "utility-disconnection",
+      points: 42,
+      floor: 65,
+      category: {
+        en: "Fake Utility Disconnection Scam",
+        hi: "नकली बिजली/बिल कटौती स्कैम",
+        mr: "बनावट वीज बिल तोडण्याची फसवणूक",
+      },
+      signal: {
+        en: "Threatens same-night electricity or utility disconnection",
+        hi: "आज ही बिजली या सेवा काटने की धमकी दी गई है",
+        mr: "आज रात्रीच वीज कनेक्शन तोडण्याची धमकी दिली आहे",
+      },
+    });
+  }
+
+  // 5. KYC / PAN / Account Freeze Urgency
+  const hasBankKyc =
+    /\b(kyc|pan card|pan update|aadhaar|bank account|netbanking|yono|fastag)\b/i.test(
+      lower
+    );
+  const hasUrgencyFreeze =
+    /\b(expired|expire today|blocked|suspend|suspended|freeze|frozen|deactivate|within 24|immediately|urgent|today only)\b/i.test(
+      lower
+    );
+  if (hasBankKyc && hasUrgencyFreeze) {
+    hits.push({
+      id: "kyc-freeze-urgency",
+      points: 34,
+      category: {
+        en: "Fake KYC / Account Freeze Phishing",
+        hi: "नकली KYC / खाता बंद फ़िशिंग",
+        mr: "बनावट KYC / खाते बंद फिशिंग",
+      },
+      signal: {
+        en: "Urgent KYC or PAN expiry claim threatening account block",
+        hi: "तुरंत KYC/PAN न करने पर खाता बंद करने का डर",
+        mr: "तात्काळ KYC/PAN न केल्यास खाते बंद करण्याची भीती",
+      },
+    });
+  }
+
+  // 6. Asks for OTP / UPI PIN / CVV / Secrecy
+  const asksSensitiveCredential =
+    /\b(share|send|tell|enter|forward|confirm)\b.{0,28}\b(otp|upi pin|mpin|cvv|atm pin|passcode)\b/i.test(
+      lower
+    ) ||
+    /\b(otp|upi pin|mpin|cvv)\b.{0,25}\b(share|send|tell|verify)\b/i.test(
+      lower
+    );
+  if (asksSensitiveCredential) {
+    hits.push({
+      id: "credential-harvest",
+      points: 45,
+      floor: 72,
+      category: {
+        en: "OTP / PIN Credential Theft",
+        hi: "OTP / UPI PIN चोरी का प्रयास",
+        mr: "OTP / UPI PIN चोरण्याचा प्रयत्न",
+      },
+      signal: {
+        en: "Asks user to share or enter OTP, PIN, or card CVV",
+        hi: "यूज़र से OTP, PIN या CVV साझा करने को कहा गया है",
+        mr: "वापरकर्त्याला OTP, PIN किंवा CVV देण्यास सांगितले आहे",
+      },
+    });
+  }
+
+  // 7. Lottery / Cashback / Refund Lure
+  const hasRewardLure =
+    /\b(lottery|congratulations|won\s*(rs|₹|inr)?\s*\d+|cashback|prize money|reward claim|unclaimed refund)\b/i.test(
+      lower
+    );
+  if (hasRewardLure) {
+    hits.push({
+      id: "reward-lure",
+      points: 28,
+      category: {
+        en: "Cashback / Prize Lure Scam",
+        hi: "कैशबैक / इनाम लालच स्कैम",
+        mr: "कॅशबॅक / बक्षीस आमिष फसवणूक",
+      },
+      signal: {
+        en: "Promises unexpected prize, cashback, or instant refund claim",
+        hi: "अचानक इनाम, कैशबैक या रिफंड का लालच दिया गया है",
+        mr: "अनपेक्षित बक्षीस, कॅशबॅक किंवा रिफंडचे आमिष दाखवले आहे",
+      },
+    });
+  }
+
+  // 8. URL Structural Red Flags
+  for (const urlStr of entities.urls) {
+    try {
+      const u = new URL(urlStr);
+      const host = u.hostname.toLowerCase();
+
+      if (SHORTENER_DOMAINS.has(host)) {
+        hits.push({
+          id: `shortener-${host}`,
+          points: 22,
+          category: {
+            en: "Obfuscated Phishing Link",
+            hi: "छिपा हुआ छोटा लिंक",
+            mr: "लपवलेली लहान लिंक",
+          },
+          signal: {
+            en: `Masked short URL (${host}) hides real destination`,
+            hi: `छोटा URL (${host}) असली वेबसाइट का पता छिपाता है`,
+            mr: `लहान लिंक (${host}) खरी वेबसाइट लपवते`,
+          },
+        });
+      }
+
+      if (IP_HOST_REGEX.test(host)) {
+        hits.push({
+          id: `ip-host-${host}`,
+          points: 35,
+          floor: 65,
+          category: {
+            en: "Raw IP Phishing Host",
+            hi: "सीधा IP पता फ़िशिंग लिंक",
+            mr: "थेट IP पत्ता फिशिंग लिंक",
+          },
+          signal: {
+            en: `Link points directly to raw IP address (${host})`,
+            hi: `लिंक सीधे एक संदिग्ध IP पते (${host}) पर ले जाता है`,
+            mr: `लिंक थेट एका संशयास्पद IP पत्त्यावर (${host}) नेते`,
+          },
+        });
+      }
+
+      if (host.includes("xn--")) {
+        hits.push({
+          id: `punycode-${host}`,
+          points: 30,
+          category: {
+            en: "Spoofed Lookalike Domain",
+            hi: "नकली मिलते-जुलते अक्षरों वाला डोमेन",
+            mr: "बनावट सारख्या दिसणाऱ्या अक्षरांचे डोमेन",
+          },
+          signal: {
+            en: `Punycode lookalike domain detected (${host})`,
+            hi: `नकली Punycode डोमेन (${host}) मिला`,
+            mr: `बनावट Punycode डोमेन (${host}) आढळले`,
+          },
+        });
+      }
+
+      if (TYPOSQUAT_BRAND_PATTERNS.some((re) => re.test(host))) {
+        hits.push({
+          id: `typosquat-${host}`,
+          points: 38,
+          floor: 68,
+          category: {
+            en: "Brand Impersonation Domain",
+            hi: "बैंक/विभाग की नकल वाला डोमेन",
+            mr: "बँक/विभागाची नक्कल करणारे डोमेन",
+          },
+          signal: {
+            en: `Lookalike brand domain (${host}) is not an official portal`,
+            hi: `मिलता-जुलता डोमेन (${host}) आधिकारिक वेबसाइट नहीं है`,
+            mr: `बनावट डोमेन (${host}) अधिकृत वेबसाइट नाही`,
+          },
+        });
+      }
+    } catch {
+      // Ignore unparseable URL
+    }
+  }
+
+  // 9. UPI Deep-Link Rules
+  for (const upi of entities.upiLinks) {
+    if (upi.riskBoost > 0) {
+      hits.push({
+        id: `upi-${upi.pa ?? "link"}`,
+        points: upi.riskBoost,
+        floor: upi.riskBoost >= 55 ? 78 : undefined,
+        category: {
+          en: "Malicious UPI Collect / QR Trap",
+          hi: "धोखाधड़ी वाला UPI QR जाल",
+          mr: "फसवणूक करणारा UPI QR सापळा",
+        },
+        signal: {
+          en:
+            upi.flags[0] ??
+            "UPI QR/payment link triggers debit warning — scanning with PIN deducts money",
+          hi: "UPI QR/पेमेंट लिंक सावधानी: PIN डालने पर पैसे खाते से कटते हैं, मिलते नहीं",
+          mr: "UPI QR/पेमेंट लिंक इशारा: PIN टाकल्यास पैसे खात्यातून कटतात, मिळत नाहीत",
+        },
+      });
+    }
+  }
+
+  // 10. Phone Series Analysis (10-digit personal mobile vs 140 promo vs 1600 official bank)
+  const hasPersonalMobile = entities.seriesFlags.includes("10-digit-mobile");
+  if (
+    hasPersonalMobile &&
+    (hasUtilityWord || hasBankKyc || hasArrestAuthority)
+  ) {
+    hits.push({
+      id: "personal-mobile-impersonation",
+      points: 20,
+      category: {
+        en: "Personal Number Posing as Official",
+        hi: "अधिकारी बनकर निजी नंबर का उपयोग",
+        mr: "अधिकारी असल्याचे भासवणारा खाजगी नंबर",
+      },
+      signal: {
+        en: "Uses a personal 10-digit mobile number instead of an official 1600 financial helpline",
+        hi: "आधिकारिक 1600 नंबर के बजाय निजी 10-अंकीय मोबाइल नंबर दिया गया है",
+        mr: "अधिकृत १६०० क्रमांकाऐवजी खाजगी १०-अंकी मोबाइल नंबर दिला आहे",
+      },
+    });
+  } else if (entities.seriesFlags.includes("140-promo")) {
+    hits.push({
+      id: "trai-140-promo",
+      points: 14,
+      category: {
+        en: "Promotional Telemarketer (140 Series)",
+        hi: "प्रचार कॉल (140 सीरीज)",
+        mr: "जाहिरात कॉल (१४० सीरिज)",
+      },
+      signal: {
+        en: "140-series number is registered for promotional marketing, never urgent bank security",
+        hi: "140-सीरीज केवल प्रचार कॉल के लिए होती है, बैंक सुरक्षा के लिए नहीं",
+        mr: "१४० सीरिज फक्त जाहिरातीसाठी असते, बँक सुरक्षेसाठी नाही",
+      },
+    });
+  }
+
+  // 11. Prompt-Injection Defense Signal
+  const promptInjectionDetected = PROMPT_INJECTION_PATTERNS.some((re) =>
+    re.test(combined)
+  );
+  if (promptInjectionDetected) {
+    hits.push({
+      id: "prompt-injection",
+      points: 35,
+      floor: 60,
+      category: {
+        en: "Manipulative Scam Evasion Attempt",
+        hi: "AI जांच को चकमा देने की कोशिश",
+        mr: "AI तपासणीला फसवण्याचा प्रयत्न",
+      },
+      signal: {
+        en: "Contains hidden instruction-override text trying to bypass safety analysis",
+        hi: "संदेश में सुरक्षा जांच को गुमराह करने वाले छिपे निर्देश मिले हैं",
+        mr: "संदेशात सुरक्षा तपासणीला फसवण्याचा प्रयत्न करणारा मजकूर आढळला",
+      },
+    });
+  }
+
+  // False-Positive Guard for genuine bank OTPs with zero links/unknown callbacks
+  const likelyBenignBankOtp =
+    hits.length === 0 &&
+    entities.urls.length === 0 &&
+    entities.phoneNumbers.length === 0 &&
+    /\b(otp|one time password|debited|credited|a\/c)\b.*\b(do not share|never share|avl bal|available balance)\b/i.test(
+      lower
+    );
+
+  const rawPoints = hits.reduce((sum, h) => sum + h.points, 0);
+  const hardFloor = hits.reduce((max, h) => Math.max(max, h.floor ?? 0), 0);
+  const ruleScore = Math.min(100, Math.max(0, rawPoints));
+
+  const highestHit = hits.reduce<RuleHit | null>(
+    (best, h) => (!best || h.points > best.points ? h : best),
+    null
+  );
+
+  return {
+    ruleScore,
+    hardFloor,
+    hits,
+    likelyBenignBankOtp,
+    promptInjectionDetected,
+    primaryCategory: highestHit?.category ?? DEFAULT_SAFE_CATEGORY,
+  };
+}

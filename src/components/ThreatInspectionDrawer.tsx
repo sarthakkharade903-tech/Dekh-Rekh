@@ -17,7 +17,7 @@ import {
   StatusPill,
 } from "@/components/RiskBadge";
 import { useUnityVault } from "@/components/UnityVaultProvider";
-import { pickText, UI_COPY } from "@/data/translations";
+import { formatRelativeTime, pickText, UI_COPY } from "@/data/translations";
 
 export function ThreatInspectionDrawer() {
   const {
@@ -32,6 +32,7 @@ export function ThreatInspectionDrawer() {
   } = useUnityVault();
 
   const [familyNote, setFamilyNote] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const threat = threats.find((t) => t.id === selectedThreatId);
   if (!threat) return null;
@@ -61,7 +62,7 @@ export function ThreatInspectionDrawer() {
               {pickText(UI_COPY.forMemberPrefix, language)}{" "}
               <strong className="text-ink">{threat.memberName}</strong> •{" "}
               {pickText(threat.scamCategory, language)} •{" "}
-              {pickText(threat.detectedAtLabel, language)}
+              {formatRelativeTime(threat.createdAt, language)}
             </p>
           </div>
 
@@ -77,7 +78,6 @@ export function ThreatInspectionDrawer() {
 
         {/* Drawer Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          {/* Risk Score Bar */}
           <div className="rounded-2xl border border-border-warm bg-canvas p-4">
             <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-secondary">
               <span>{pickText(UI_COPY.drawerRiskScore, language)}</span>
@@ -98,7 +98,6 @@ export function ThreatInspectionDrawer() {
             </p>
           </div>
 
-          {/* Privacy Guarantee */}
           <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-tint/70 p-4">
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-brand" />
             <div className="text-xs leading-relaxed text-indigo-brand">
@@ -109,7 +108,6 @@ export function ThreatInspectionDrawer() {
             </div>
           </div>
 
-          {/* Explanation + Single Contextual Safety Bot Link */}
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
@@ -135,7 +133,6 @@ export function ThreatInspectionDrawer() {
             </p>
           </section>
 
-          {/* Flagged Snippet */}
           <section className="space-y-2">
             <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
               {pickText(UI_COPY.drawerSnippetHeading, language)}
@@ -145,7 +142,6 @@ export function ThreatInspectionDrawer() {
             </div>
           </section>
 
-          {/* Rule Signals */}
           <section className="space-y-2.5">
             <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
               {pickText(UI_COPY.drawerReasonsHeading, language)}
@@ -163,7 +159,6 @@ export function ThreatInspectionDrawer() {
             </ul>
           </section>
 
-          {/* Technical Indicators */}
           <section className="space-y-2">
             <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
               {pickText(UI_COPY.drawerIndicatorsHeading, language)}
@@ -235,7 +230,6 @@ export function ThreatInspectionDrawer() {
             </div>
           </section>
 
-          {/* Safe Next Steps */}
           <section className="space-y-2">
             <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
               {pickText(UI_COPY.drawerNextStepsHeading, language)}
@@ -275,30 +269,43 @@ export function ThreatInspectionDrawer() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => {
-                acknowledgeThreat(
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await acknowledgeThreat(
                   threat.id,
                   familyNote.trim() || undefined
                 );
                 setFamilyNote("");
+                setBusy(false);
               }}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-brand px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-indigo-soft"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-brand px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-indigo-soft disabled:opacity-60"
             >
               <UserCheck className="h-4 w-4" />
               <span>{pickText(UI_COPY.drawerAcknowledgeBtn, language)}</span>
             </button>
             <button
               type="button"
-              onClick={() => markThreatSafe(threat.id)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await markThreatSafe(threat.id);
+                setBusy(false);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60"
             >
               <ShieldCheck className="h-4 w-4" />
               <span>{pickText(UI_COPY.drawerMarkSafeBtn, language)}</span>
             </button>
             <button
               type="button"
-              onClick={() => confirmThreatScam(threat.id)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-100"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await confirmThreatScam(threat.id);
+                setBusy(false);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
             >
               {pickText(UI_COPY.drawerConfirmScamBtn, language)}
             </button>

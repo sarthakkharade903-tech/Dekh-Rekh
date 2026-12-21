@@ -7,130 +7,67 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
-import {
-  INITIAL_FAMILY_MEMBERS,
-  INITIAL_THREATS,
-  INITIAL_TRUSTED_ENTITIES,
-  SIMULATED_SCAM_PRESET,
-} from "@/data/mockThreats";
+import { usePathname, useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import type {
+  DeviceToken,
   FamilyMember,
   Language,
+  PendingIncomingInvite,
   ThreatEvent,
+  ThreatSource,
   TrustedEntity,
+  UserProfile,
 } from "@/types/unityvault";
+
+export interface AnalyzePayload {
+  source: ThreatSource;
+  text?: string;
+  senderLabel?: string;
+  phoneNumber?: string;
+  qrString?: string;
+  subject?: string;
+  files?: File[];
+  bypassCache?: boolean;
+}
 
 interface HelplineContextData {
   threatTitle?: string;
   threatSnippet?: string;
 }
 
-interface DemoStoreState {
-  language: Language;
-  selectedMemberId: string; // "all" or specific memberId
+export interface InvitePreviewData {
+  linkId: string;
+  requesterId: string;
+  requesterName: string;
+  requesterEmail: string;
+  relationLabel: string;
+}
+
+interface WorkspaceResponse {
+  profile: UserProfile;
   members: FamilyMember[];
+  pendingIncoming: PendingIncomingInvite[];
   threats: ThreatEvent[];
   trustedEntities: TrustedEntity[];
-  inviteCode: string;
-}
-
-const STORAGE_KEY = "unityvault_unified_v2";
-
-const DEFAULT_STORE_STATE: DemoStoreState = {
-  language: "en",
-  selectedMemberId: "all",
-  members: INITIAL_FAMILY_MEMBERS,
-  threats: INITIAL_THREATS,
-  trustedEntities: INITIAL_TRUSTED_ENTITIES,
-  inviteCode: "UV-4829",
-};
-
-let cachedClientState: DemoStoreState | null = null;
-const storeListeners = new Set<() => void>();
-
-function readClientStore(): DemoStoreState {
-  if (cachedClientState) return cachedClientState;
-  if (typeof window === "undefined") return DEFAULT_STORE_STATE;
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<DemoStoreState>;
-      cachedClientState = {
-        language: parsed.language ?? DEFAULT_STORE_STATE.language,
-        selectedMemberId:
-          parsed.selectedMemberId ?? DEFAULT_STORE_STATE.selectedMemberId,
-        members:
-          Array.isArray(parsed.members) && parsed.members.length > 0
-            ? parsed.members
-            : DEFAULT_STORE_STATE.members,
-        threats:
-          Array.isArray(parsed.threats) && parsed.threats.length > 0
-            ? parsed.threats
-            : DEFAULT_STORE_STATE.threats,
-        trustedEntities: Array.isArray(parsed.trustedEntities)
-          ? parsed.trustedEntities
-          : DEFAULT_STORE_STATE.trustedEntities,
-        inviteCode: parsed.inviteCode ?? DEFAULT_STORE_STATE.inviteCode,
-      };
-      return cachedClientState;
-    }
-  } catch {
-    // Fall back to default state
-  }
-  cachedClientState = DEFAULT_STORE_STATE;
-  return cachedClientState;
-}
-
-function updateClientStore(
-  updater: (prev: DemoStoreState) => DemoStoreState
-) {
-  const prev = readClientStore();
-  const next = updater(prev);
-  cachedClientState = next;
-  if (typeof window !== "undefined") {
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }
-  storeListeners.forEach((listener) => listener());
-}
-
-function resetClientStore() {
-  cachedClientState = DEFAULT_STORE_STATE;
-  if (typeof window !== "undefined") {
-    try {
-      window.sessionStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore errors
-    }
-  }
-  storeListeners.forEach((listener) => listener());
-}
-
-function subscribeStore(listener: () => void) {
-  storeListeners.add(listener);
-  return () => {
-    storeListeners.delete(listener);
-  };
-}
-
-function getServerSnapshot(): DemoStoreState {
-  return DEFAULT_STORE_STATE;
+  deviceTokens: DeviceToken[];
 }
 
 interface UnityVaultContextValue {
+  loading: boolean;
+  schemaPending: boolean;
+  profile: UserProfile | null;
   language: Language;
   setLanguage: (lang: Language) => void;
   selectedMemberId: string;
   setSelectedMemberId: (id: string) => void;
   members: FamilyMember[];
+  pendingIncoming: PendingIncomingInvite[];
   threats: ThreatEvent[];
   trustedEntities: TrustedEntity[];
-  inviteCode: string;
+  deviceTokens: DeviceToken[];
   selectedThreatId: string | null;
   openThreatDrawer: (threatId: string) => void;
   closeThreatDrawer: () => void;
@@ -138,33 +75,64 @@ interface UnityVaultContextValue {
   helplineContext: HelplineContextData | null;
   openHelpline: (context?: HelplineContextData) => void;
   closeHelpline: () => void;
-  simulateIncomingScam: () => ThreatEvent;
-  acknowledgeThreat: (threatId: string, note?: string) => void;
-  markThreatSafe: (threatId: string) => void;
-  confirmThreatScam: (threatId: string) => void;
-  addFamilyMember: (name: string, relation: string, email: string) => void;
-  toggleMemberConsent: (memberId: string) => void;
-  removeFamilyMember: (memberId: string) => void;
-  addTrustedEntity: (entity: Omit<TrustedEntity, "id">) => void;
-  removeTrustedEntity: (id: string) => void;
-  resetDemoState: () => void;
+  refreshWorkspace: () => Promise<void>;
+  analyzeThreat: (
+    payload: AnalyzePayload
+  ) => Promise<AnalysisPipelineResult | null>;
+  acknowledgeThreat: (threatId: string, note?: string) => Promise<void>;
+  markThreatSafe: (threatId: string) => Promise<void>;
+  confirmThreatScam: (threatId: string) => Promise<void>;
+  createFamilyInvite: (
+    relationLabel: string,
+    invitedEmail: string,
+    requesterRelation?: string
+  ) => Promise<boolean>;
+  updateDisplayName: (fullName: string) => Promise<boolean>;
+  acceptFamilyInvite: (
+    linkId: string,
+    shareMyThreats: boolean
+  ) => Promise<boolean>;
+  toggleMySharing: (linkId: string, nextShare: boolean) => Promise<void>;
+  declineIncomingInvite: (linkId: string) => Promise<void>;
+  removeFamilyLink: (linkId: string) => Promise<void>;
+  addTrustedEntity: (entity: {
+    entityType?: TrustedEntity["entityType"];
+    value: string;
+    label: string;
+  }) => Promise<void>;
+  removeTrustedEntity: (id: string) => Promise<void>;
+  generateDeviceToken: (deviceLabel?: string) => Promise<void>;
+  deleteDeviceToken: (id: string) => Promise<void>;
+  signOut: () => Promise<void>;
   toastMessage: string | null;
   dismissToast: () => void;
 }
 
 const UnityVaultContext = createContext<UnityVaultContextValue | null>(null);
 
+const PUBLIC_AUTH_ROUTES = ["/login", "/signup"];
+
 export function UnityVaultProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const store = useSyncExternalStore(
-    subscribeStore,
-    readClientStore,
-    getServerSnapshot
-  );
+  const pathname = usePathname();
+  const router = useRouter();
+  const isAuthPage = PUBLIC_AUTH_ROUTES.some((p) => pathname.startsWith(p));
 
+  const [loading, setLoading] = useState(!isAuthPage);
+  const [schemaPending, setSchemaPending] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [language, setLanguageState] = useState<Language>("en");
+  const [selectedMemberId, setSelectedMemberId] = useState<string>("all");
+  const [members, setMembers] = useState<FamilyMember[]>([]);
+  const [pendingIncoming, setPendingIncoming] = useState<
+    PendingIncomingInvite[]
+  >([]);
+  const [threats, setThreats] = useState<ThreatEvent[]>([]);
+  const [trustedEntities, setTrustedEntities] = useState<TrustedEntity[]>([]);
+  const [deviceTokens, setDeviceTokens] = useState<DeviceToken[]>([]);
   const [selectedThreatId, setSelectedThreatId] = useState<string | null>(null);
   const [helplineOpen, setHelplineOpen] = useState(false);
   const [helplineContext, setHelplineContext] =
@@ -177,17 +145,78 @@ export function UnityVaultProvider({
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 3800);
+    const timer = window.setTimeout(() => setToastMessage(null), 4000);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const setLanguage = useCallback((lang: Language) => {
-    updateClientStore((prev) => ({ ...prev, language: lang }));
-  }, []);
+  const refreshWorkspace = useCallback(async () => {
+    try {
+      const res = await fetch("/api/workspace", { cache: "no-store" });
+      if (res.status === 401) {
+        setProfile(null);
+        setMembers([]);
+        setThreats([]);
+        setTrustedEntities([]);
+        setDeviceTokens([]);
+        setPendingIncoming([]);
+        return;
+      }
+      const data = (await res.json()) as WorkspaceResponse & {
+        error?: string;
+        schemaPending?: boolean;
+      };
 
-  const setSelectedMemberId = useCallback((id: string) => {
-    updateClientStore((prev) => ({ ...prev, selectedMemberId: id }));
-  }, []);
+      if (!res.ok) {
+        if (data.schemaPending) {
+          setSchemaPending(true);
+        } else if (data.error) {
+          showToast(data.error);
+        }
+        return;
+      }
+
+      setSchemaPending(false);
+      setProfile(data.profile);
+      setLanguageState(data.profile.preferredLang || "en");
+      setMembers(data.members);
+      setPendingIncoming(data.pendingIncoming);
+      setThreats(data.threats);
+      setTrustedEntities(data.trustedEntities);
+      setDeviceTokens(data.deviceTokens);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to load workspace"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (isAuthPage) return;
+    let active = true;
+    (async () => {
+      if (!active) return;
+      await refreshWorkspace();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isAuthPage, refreshWorkspace]);
+
+  const setLanguage = useCallback(
+    (lang: Language) => {
+      setLanguageState(lang);
+      if (profile) {
+        void fetch("/api/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preferredLang: lang }),
+        });
+      }
+    },
+    [profile]
+  );
 
   const openThreatDrawer = useCallback((threatId: string) => {
     setSelectedThreatId(threatId);
@@ -206,246 +235,312 @@ export function UnityVaultProvider({
     setHelplineOpen(false);
   }, []);
 
-  const simulateIncomingScam = useCallback(() => {
-    const targetMember =
-      store.selectedMemberId !== "all"
-        ? store.members.find((m) => m.id === store.selectedMemberId) ??
-          store.members[0]
-        : store.members[0];
+  const analyzeThreat = useCallback(
+    async (payload: AnalyzePayload): Promise<AnalysisPipelineResult | null> => {
+      try {
+        let res: Response;
+        if (payload.files && payload.files.length > 0) {
+          const fd = new FormData();
+          fd.append("source", payload.source);
+          if (payload.text) fd.append("text", payload.text);
+          if (payload.senderLabel) fd.append("senderLabel", payload.senderLabel);
+          if (payload.phoneNumber) fd.append("phoneNumber", payload.phoneNumber);
+          if (payload.qrString) fd.append("qrString", payload.qrString);
+          if (payload.subject) fd.append("subject", payload.subject);
+          if (payload.bypassCache) fd.append("bypassCache", "true");
+          for (const file of payload.files) {
+            fd.append("files", file);
+          }
+          res = await fetch("/api/analyze", { method: "POST", body: fd });
+        } else {
+          res = await fetch("/api/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        }
 
-    const newThreat: ThreatEvent = {
-      ...SIMULATED_SCAM_PRESET,
-      id: `thr-sim-${Date.now()}`,
-      memberId: targetMember.id,
-      memberName: targetMember.name,
-      detectedAtLabel: {
-        en: "Just now",
-        hi: "अभी-अभी",
-        mr: "आत्ताच",
-      },
-    };
-    updateClientStore((prev) => ({
-      ...prev,
-      threats: [newThreat, ...prev.threats],
-    }));
+        const data = (await res.json()) as {
+          analysis?: AnalysisPipelineResult;
+          error?: string;
+        };
+        if (!res.ok || !data.analysis) {
+          showToast(data.error || "Analysis failed.");
+          return null;
+        }
 
-    const toastByLang: Record<Language, string> = {
-      en: `Sample alert added for ${targetMember.name}.`,
-      hi: `${targetMember.name} के लिए नमुना अलर्ट जोड़ा गया।`,
-      mr: `${targetMember.name} यांच्यासाठी नमुना अलर्ट जोडला गेला.`,
-    };
-    showToast(toastByLang[store.language]);
-    return newThreat;
-  }, [store.selectedMemberId, store.members, store.language, showToast]);
+        if (data.analysis.savedToDatabase) {
+          await refreshWorkspace();
+          showToast(
+            `Flagged (${data.analysis.riskScore}/100) and saved to Threat Feed.`
+          );
+        } else if (data.analysis.decision === "whitelist_safe") {
+          showToast("Trusted Whitelist match — cleared locally.");
+        } else if (data.analysis.decision === "local_benign_skipped_ai") {
+          showToast("Cleared locally at Stage 1 — 0 AI calls made.");
+        } else {
+          showToast(`Checked — low risk (${data.analysis.riskScore}/100).`);
+        }
+
+        return data.analysis;
+      } catch {
+        showToast("Network error running threat analysis.");
+        return null;
+      }
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const updateThreatStatus = useCallback(
+    async (
+      threatId: string,
+      status: ThreatEvent["status"],
+      note?: string
+    ) => {
+      const res = await fetch(`/api/threats/${threatId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, familyNote: note }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        showToast(data.error || "Failed to update alert.");
+        return;
+      }
+      await refreshWorkspace();
+    },
+    [refreshWorkspace, showToast]
+  );
 
   const acknowledgeThreat = useCallback(
-    (threatId: string, note?: string) => {
-      updateClientStore((prev) => ({
-        ...prev,
-        threats: prev.threats.map((item) =>
-          item.id === threatId
-            ? {
-                ...item,
-                status: "family_acknowledged",
-                familyNote: note ?? item.familyNote,
-              }
-            : item
-        ),
-      }));
-      const msg: Record<Language, string> = {
-        en: "Alert acknowledged.",
-        hi: "अलर्ट की पुष्टि हुई।",
-        mr: "अलर्टची नोंद घेतली गेली.",
-      };
-      showToast(msg[store.language]);
+    async (threatId: string, note?: string) => {
+      await updateThreatStatus(threatId, "family_acknowledged", note);
+      showToast("Alert acknowledged.");
     },
-    [store.language, showToast]
+    [updateThreatStatus, showToast]
   );
 
   const markThreatSafe = useCallback(
-    (threatId: string) => {
-      updateClientStore((prev) => {
-        const target = prev.threats.find((t) => t.id === threatId);
-        const selfMember = prev.members.find((m) => m.isSelf) ?? prev.members[0];
-        const nextThreats = prev.threats.map((item) =>
-          item.id === threatId
-            ? { ...item, status: "marked_safe" as const }
-            : item
-        );
-        let nextTrusted = prev.trustedEntities;
-        if (target) {
-          const candidateValue =
-            target.indicators.upiAddress ||
-            target.indicators.phoneNumber ||
-            target.indicators.senderLabel;
-          if (
-            candidateValue &&
-            !prev.trustedEntities.some((e) => e.value === candidateValue)
-          ) {
-            nextTrusted = [
-              {
-                id: `tr-${Date.now()}`,
-                entityType: target.indicators.upiAddress
-                  ? "upi_id"
-                  : target.indicators.phoneNumber
-                    ? "phone"
-                    : "sender",
-                value: candidateValue,
-                label: target.title.en,
-                addedBy: selfMember.name,
-              },
-              ...prev.trustedEntities,
-            ];
-          }
-        }
-        return {
-          ...prev,
-          threats: nextThreats,
-          trustedEntities: nextTrusted,
-        };
-      });
-      const msg: Record<Language, string> = {
-        en: "Marked safe & added to Trusted Whitelist.",
-        hi: "सुरक्षित चिह्नित व विश्वसनीय सूची में जोड़ा गया।",
-        mr: "सुरक्षित म्हणून नोंदवले व विश्वासू यादीत जोडले.",
-      };
-      showToast(msg[store.language]);
+    async (threatId: string) => {
+      await updateThreatStatus(threatId, "marked_safe");
+      showToast("Marked safe & added to Trusted Whitelist.");
     },
-    [store.language, showToast]
+    [updateThreatStatus, showToast]
   );
 
   const confirmThreatScam = useCallback(
-    (threatId: string) => {
-      updateClientStore((prev) => ({
-        ...prev,
-        threats: prev.threats.map((item) =>
-          item.id === threatId ? { ...item, status: "confirmed_scam" } : item
-        ),
-      }));
-      const msg: Record<Language, string> = {
-        en: "Confirmed as scam.",
-        hi: "धोखाधड़ी के रूप में दर्ज किया गया।",
-        mr: "फसवणूक म्हणून निश्चित केले.",
-      };
-      showToast(msg[store.language]);
+    async (threatId: string) => {
+      await updateThreatStatus(threatId, "confirmed_scam");
+      showToast("Confirmed as scam.");
     },
-    [store.language, showToast]
+    [updateThreatStatus, showToast]
   );
 
-  const addFamilyMember = useCallback(
-    (name: string, relation: string, email: string) => {
-      const cleanName = name.trim();
-      if (!cleanName) return;
-      const newMember: FamilyMember = {
-        id: `mem-${Date.now()}`,
-        name: cleanName,
-        relation: {
-          en: relation.trim() || "Family",
-          hi: relation.trim() || "परिवार",
-          mr: relation.trim() || "कुटुंब",
-        },
-        email: email.trim() || "family@example.com",
-        isSelf: false,
-        consentActive: true,
-      };
-      updateClientStore((prev) => ({
-        ...prev,
-        members: [...prev.members, newMember],
-      }));
-      const msg: Record<Language, string> = {
-        en: `${cleanName} linked to your Family Circle.`,
-        hi: `${cleanName} को परिवार मंडल में जोड़ा गया।`,
-        mr: `${cleanName} यांना कुटुंब मंडळात जोडले गेले.`,
-      };
-      showToast(msg[store.language]);
-    },
-    [store.language, showToast]
-  );
-
-  const toggleMemberConsent = useCallback((memberId: string) => {
-    updateClientStore((prev) => ({
-      ...prev,
-      members: prev.members.map((m) =>
-        m.id === memberId ? { ...m, consentActive: !m.consentActive } : m
-      ),
-    }));
-  }, []);
-
-  const removeFamilyMember = useCallback(
-    (memberId: string) => {
-      updateClientStore((prev) => {
-        const nextMembers = prev.members.filter(
-          (m) => m.isSelf || m.id !== memberId
-        );
-        return {
-          ...prev,
-          members: nextMembers,
-          selectedMemberId:
-            prev.selectedMemberId === memberId ? "all" : prev.selectedMemberId,
-        };
+  const createFamilyInvite = useCallback(
+    async (
+      relationLabel: string,
+      invitedEmail: string,
+      requesterRelation?: string
+    ) => {
+      const res = await fetch("/api/family/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          relationLabel,
+          requesterRelation: requesterRelation || "Family",
+          invitedEmail,
+        }),
       });
-      const msg: Record<Language, string> = {
-        en: "Family member removed.",
-        hi: "सदस्य हटाया गया।",
-        mr: "सदस्य काढला गेला.",
-      };
-      showToast(msg[store.language]);
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        showToast(data.error || "Could not send invitation.");
+        return false;
+      }
+      showToast(`Invitation sent to ${invitedEmail.trim().toLowerCase()}.`);
+      void refreshWorkspace();
+      return true;
     },
-    [store.language, showToast]
+    [refreshWorkspace, showToast]
+  );
+
+  const updateDisplayName = useCallback(
+    async (fullName: string) => {
+      const clean = fullName.trim();
+      if (!clean) return false;
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: clean }),
+      });
+      if (!res.ok) {
+        showToast("Could not update display name.");
+        return false;
+      }
+      showToast("Display name updated.");
+      void refreshWorkspace();
+      return true;
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const acceptFamilyInvite = useCallback(
+    async (linkId: string, shareMyThreats: boolean) => {
+      const res = await fetch("/api/family/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ linkId, shareMyThreats }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        showToast(data.error || "Could not accept invite.");
+        return false;
+      }
+      showToast("Family account linked with consent!");
+      void refreshWorkspace();
+      return true;
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const toggleMySharing = useCallback(
+    async (linkId: string, nextShare: boolean) => {
+      const res = await fetch(`/api/family/${linkId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shareMyThreats: nextShare }),
+      });
+      if (!res.ok) {
+        showToast("Failed to update sharing preference.");
+        return;
+      }
+      showToast(nextShare ? "Alert sharing enabled." : "Alert sharing paused.");
+      void refreshWorkspace();
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const declineIncomingInvite = useCallback(
+    async (linkId: string) => {
+      const res = await fetch(`/api/family/${linkId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "revoked" }),
+      });
+      if (res.ok) {
+        showToast("Invitation declined.");
+        void refreshWorkspace();
+      }
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const removeFamilyLink = useCallback(
+    async (linkId: string) => {
+      const res = await fetch(`/api/family/${linkId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        showToast("Could not remove family link.");
+        return;
+      }
+      setSelectedMemberId("all");
+      showToast("Family link removed.");
+      void refreshWorkspace();
+    },
+    [refreshWorkspace, showToast]
   );
 
   const addTrustedEntity = useCallback(
-    (entity: Omit<TrustedEntity, "id">) => {
-      updateClientStore((prev) => ({
-        ...prev,
-        trustedEntities: [
-          { ...entity, id: `tr-${Date.now()}` },
-          ...prev.trustedEntities,
-        ],
-      }));
-      const msg: Record<Language, string> = {
-        en: `Added ${entity.value} to Trusted Whitelist.`,
-        hi: `${entity.value} को विश्वसनीय सूची में जोड़ा गया।`,
-        mr: `${entity.value} विश्वासू यादीत जोडले गेले.`,
-      };
-      showToast(msg[store.language]);
+    async (entity: {
+      entityType?: TrustedEntity["entityType"];
+      value: string;
+      label: string;
+    }) => {
+      const res = await fetch("/api/whitelist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entity),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        showToast(data.error || "Could not add whitelist entry.");
+        return;
+      }
+      showToast(`Added ${entity.value} to Trusted Whitelist.`);
+      void refreshWorkspace();
     },
-    [store.language, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const removeTrustedEntity = useCallback(
-    (id: string) => {
-      updateClientStore((prev) => ({
-        ...prev,
-        trustedEntities: prev.trustedEntities.filter((item) => item.id !== id),
-      }));
-      const msg: Record<Language, string> = {
-        en: "Removed from Trusted Whitelist.",
-        hi: "विश्वसनीय सूची से हटाया गया।",
-        mr: "विश्वासू यादीतून काढले गेले.",
-      };
-      showToast(msg[store.language]);
+    async (id: string) => {
+      const res = await fetch(`/api/whitelist/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        showToast("Removed from Trusted Whitelist.");
+        void refreshWorkspace();
+      }
     },
-    [store.language, showToast]
+    [refreshWorkspace, showToast]
   );
 
-  const resetDemoState = useCallback(() => {
-    resetClientStore();
-    setSelectedThreatId(null);
-    setHelplineOpen(false);
-    showToast("Demo data reset.");
-  }, [showToast]);
+  const generateDeviceToken = useCallback(
+    async (deviceLabel?: string) => {
+      const res = await fetch("/api/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceLabel }),
+      });
+      if (!res.ok) {
+        showToast("Failed to create device token.");
+        return;
+      }
+      showToast("New 6-digit Android device token generated.");
+      void refreshWorkspace();
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const deleteDeviceToken = useCallback(
+    async (id: string) => {
+      const res = await fetch(`/api/devices/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        showToast("Device token revoked.");
+        void refreshWorkspace();
+      }
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const signOut = useCallback(async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    setProfile(null);
+    setMembers([]);
+    setThreats([]);
+    setTrustedEntities([]);
+    setDeviceTokens([]);
+    router.push("/login");
+    router.refresh();
+  }, [router]);
 
   const value = useMemo<UnityVaultContextValue>(
     () => ({
-      language: store.language,
+      loading: isAuthPage ? false : loading,
+      schemaPending,
+      profile,
+      language,
       setLanguage,
-      selectedMemberId: store.selectedMemberId,
+      selectedMemberId,
       setSelectedMemberId,
-      members: store.members,
-      threats: store.threats,
-      trustedEntities: store.trustedEntities,
-      inviteCode: store.inviteCode,
+      members,
+      pendingIncoming,
+      threats,
+      trustedEntities,
+      deviceTokens,
       selectedThreatId,
       openThreatDrawer,
       closeThreatDrawer,
@@ -453,23 +548,38 @@ export function UnityVaultProvider({
       helplineContext,
       openHelpline,
       closeHelpline,
-      simulateIncomingScam,
+      refreshWorkspace,
+      analyzeThreat,
       acknowledgeThreat,
       markThreatSafe,
       confirmThreatScam,
-      addFamilyMember,
-      toggleMemberConsent,
-      removeFamilyMember,
+      createFamilyInvite,
+      updateDisplayName,
+      acceptFamilyInvite,
+      toggleMySharing,
+      declineIncomingInvite,
+      removeFamilyLink,
       addTrustedEntity,
       removeTrustedEntity,
-      resetDemoState,
+      generateDeviceToken,
+      deleteDeviceToken,
+      signOut,
       toastMessage,
       dismissToast: () => setToastMessage(null),
     }),
     [
-      store,
+      isAuthPage,
+      loading,
+      schemaPending,
+      profile,
+      language,
       setLanguage,
-      setSelectedMemberId,
+      selectedMemberId,
+      members,
+      pendingIncoming,
+      threats,
+      trustedEntities,
+      deviceTokens,
       selectedThreatId,
       openThreatDrawer,
       closeThreatDrawer,
@@ -477,16 +587,22 @@ export function UnityVaultProvider({
       helplineContext,
       openHelpline,
       closeHelpline,
-      simulateIncomingScam,
+      refreshWorkspace,
+      analyzeThreat,
       acknowledgeThreat,
       markThreatSafe,
       confirmThreatScam,
-      addFamilyMember,
-      toggleMemberConsent,
-      removeFamilyMember,
+      createFamilyInvite,
+      updateDisplayName,
+      acceptFamilyInvite,
+      toggleMySharing,
+      declineIncomingInvite,
+      removeFamilyLink,
       addTrustedEntity,
       removeTrustedEntity,
-      resetDemoState,
+      generateDeviceToken,
+      deleteDeviceToken,
+      signOut,
       toastMessage,
     ]
   );

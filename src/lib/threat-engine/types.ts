@@ -1,0 +1,150 @@
+import type {
+  LocalizedText,
+  RiskLevel,
+  ScamNumberRecord,
+  ThreatIndicators,
+  ThreatSource,
+} from "@/types/unityvault";
+
+export type { ThreatSource };
+
+export interface MediaAttachment {
+  mimeType: string;
+  dataBase64: string;
+  fileName?: string;
+}
+
+export interface AnalyzeRequestInput {
+  userId: string;
+  source: ThreatSource;
+  text?: string;
+  senderLabel?: string;
+  phoneNumber?: string;
+  qrString?: string;
+  subject?: string;
+  attachments?: MediaAttachment[];
+  bypassCache?: boolean;
+}
+
+export interface UpiDetails {
+  raw: string;
+  pa?: string;
+  pn?: string;
+  am?: string;
+  cu?: string;
+  tn?: string;
+  mc?: string;
+  flags: string[];
+  riskBoost: number;
+}
+
+export type PhoneSeriesType =
+  | "140-promo"
+  | "1600-financial"
+  | "10-digit-mobile"
+  | "unknown";
+
+export interface ExtractedEntities {
+  urls: string[];
+  domains: string[];
+  phoneNumbers: string[];
+  phoneDigitsLast10: string[];
+  seriesFlags: PhoneSeriesType[];
+  upiLinks: UpiDetails[];
+  apkNames: string[];
+  remoteApps: string[];
+}
+
+export interface RuleHit {
+  id: string;
+  points: number;
+  floor?: number;
+  category: LocalizedText;
+  signal: LocalizedText;
+}
+
+export interface RuleEngineResult {
+  ruleScore: number;
+  hardFloor: number;
+  hits: RuleHit[];
+  likelyBenignBankOtp: boolean;
+  promptInjectionDetected: boolean;
+  primaryCategory: LocalizedText;
+}
+
+export interface UrlIntelCheck {
+  originalUrl: string;
+  finalUrl: string;
+  unrolled: boolean;
+  safeBrowsingHit?: string;
+  webRiskHit?: string;
+  urlhausHit?: string;
+  virusTotalMalicious?: number;
+  isMalicious: boolean;
+}
+
+export interface ThreatIntelResult {
+  urlChecks: UrlIntelCheck[];
+  scamNumberMatch: ScamNumberRecord | null;
+  intelScore: number;
+  hardFloor: number;
+  signals: LocalizedText[];
+  providersChecked: string[];
+}
+
+export interface Stage4Verdict {
+  aiScore: number;
+  verdict: "safe" | "suspicious" | "scam";
+  decodedQrPayload?: string;
+  title: LocalizedText;
+  scamCategory: LocalizedText;
+  ruleSignals: LocalizedText[];
+  explanation: LocalizedText;
+  recommendedActions: LocalizedText[];
+  usedFallback: boolean;
+  provider:
+    | "gemini-3.5-flash-lite"
+    | "gemini-3.5-flash"
+    | "deterministic-fallback"
+    | "local-prefilter"
+    | "whitelist";
+}
+
+export type PipelineDecision =
+  | "whitelist_safe"
+  | "local_benign_skipped_ai"
+  | "analyzed_safe"
+  | "flagged_threat";
+
+export interface StageTraceItem {
+  stage: number;
+  name: string;
+  status: "passed" | "flagged" | "skipped" | "bypassed";
+  detail: string;
+}
+
+export interface AnalysisPipelineResult {
+  decision: PipelineDecision;
+  savedToDatabase: boolean;
+  threatId: string | null;
+  cached: boolean;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  source: ThreatSource;
+  redactedSnippet: string;
+  title: LocalizedText;
+  scamCategory: LocalizedText;
+  ruleSignals: LocalizedText[];
+  explanation: LocalizedText;
+  recommendedActions: LocalizedText[];
+  indicators: ThreatIndicators;
+  upiDetails: UpiDetails | null;
+  intelSummary: {
+    providersChecked: string[];
+    maliciousUrlCount: number;
+    matchedScamNumber: string | null;
+    urlChecks: UrlIntelCheck[];
+  };
+  aiProvider: Stage4Verdict["provider"];
+  stages: StageTraceItem[];
+}

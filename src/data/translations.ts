@@ -19,6 +19,36 @@ export function pickText(text: LocalizedText, lang: Language): string {
   return text[lang] || text.en;
 }
 
+export function formatRelativeTime(isoString: string, lang: Language): string {
+  const ts = new Date(isoString).getTime();
+  if (Number.isNaN(ts)) return isoString;
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 1) {
+    return lang === "hi" ? "अभी-अभी" : lang === "mr" ? "आत्ताच" : "Just now";
+  }
+  if (diffMin < 60) {
+    return lang === "hi"
+      ? `${diffMin} मिनट पहले`
+      : lang === "mr"
+        ? `${diffMin} मिनिटांपूर्वी`
+        : `${diffMin}m ago`;
+  }
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) {
+    return lang === "hi"
+      ? `${diffHr} घंटे पहले`
+      : lang === "mr"
+        ? `${diffHr} तासांपूर्वी`
+        : `${diffHr}h ago`;
+  }
+  const diffDay = Math.floor(diffHr / 24);
+  return lang === "hi"
+    ? `${diffDay} दिन पहले`
+    : lang === "mr"
+      ? `${diffDay} दिवसांपूर्वी`
+      : `${diffDay}d ago`;
+}
+
 export const RISK_LABELS: Record<RiskLevel, LocalizedText> = {
   low: {
     en: "Low Risk",
@@ -89,10 +119,20 @@ export const UI_COPY = {
     hi: "परिवार मंडल",
     mr: "कुटुंब मंडळ",
   },
+  navSettings: {
+    en: "Settings",
+    hi: "सेटिंग्स",
+    mr: "सेटिंग्ज",
+  },
   safetyBotBtn: {
     en: "Safety Bot",
     hi: "सुरक्षा बॉट",
     mr: "सुरक्षा बॉट",
+  },
+  signOutBtn: {
+    en: "Sign Out",
+    hi: "लॉग आउट",
+    mr: "बाहेर पडा",
   },
   dashboardTitleIndividual: {
     en: "Your Personal Digital Shield",
@@ -105,9 +145,9 @@ export const UI_COPY = {
     mr: "एकत्रित कुटुंब सुरक्षा कवच",
   },
   dashboardSubIndividual: {
-    en: "All 4 safety tools monitor threats for your account. Add a family member anytime so trusted relatives can review flagged alerts.",
-    hi: "सभी 4 सुरक्षा टूल आपके खाते की रक्षा करते हैं। भरोसेमंद रिश्तेदारों के साथ फ्लैग किए गए अलर्ट साझा करने के लिए कभी भी परिवार का सदस्य जोड़ें।",
-    mr: "सर्व ४ सुरक्षा साधने तुमच्या खात्याचे रक्षण करतात. विश्वासू नातेवाईकांसोबत संशयास्पद अलर्ट शेअर करण्यासाठी कधीही कुटुंबातील सदस्य जोडा.",
+    en: "Your account is running in Individual Shield mode. Add a family member anytime in Family Circle to merge flagged alerts in one place.",
+    hi: "आपका खाता व्यक्तिगत सुरक्षा मोड में है। फ्लैग किए गए अलर्ट साझा करने के लिए कभी भी परिवार मंडल से सदस्य जोड़ें।",
+    mr: "तुमचे खाते वैयक्तिक सुरक्षा मोडमध्ये आहे. संशयास्पद अलर्ट एकत्र पाहण्यासाठी कुटुंब मंडळातून कधीही सदस्य जोडा.",
   },
   dashboardSubFamily: {
     en: "All linked family members share one alert timeline. Switch a member pill below to view their flagged threats—private chats remain hidden.",
@@ -120,9 +160,9 @@ export const UI_COPY = {
     mr: "फक्त संशयास्पद अलर्ट • खाजगी चॅट्स कधीच शेअर होत नाहीत",
   },
   testAlertBtn: {
-    en: "Test Alert",
-    hi: "नकली अलर्ट जांचें",
-    mr: "नमुना अलर्ट तपासा",
+    en: "Scan Message / File",
+    hi: "संदेश / फ़ाइल जांचें",
+    mr: "मेसेज / फाइल तपासा",
   },
   allFamilyPill: {
     en: "All Family",
@@ -169,10 +209,35 @@ export const UI_COPY = {
     hi: "सदस्य:",
     mr: "सदस्य:",
   },
+  sharingBannerEyebrow: {
+    en: "SHARED PROTECTION ACTIVE",
+    hi: "साझा सुरक्षा सक्रिय",
+    mr: "सामायिक सुरक्षा सक्रिय",
+  },
+  sharingBannerTitle: {
+    en: "Threat alerts shared with",
+    hi: "खतरा अलर्ट साझा:",
+    mr: "धोका अलर्ट शेअर:",
+  },
+  sharingBannerSub: {
+    en: "Only flagged scams are sent—private chats stay hidden.",
+    hi: "केवल संदिग्ध स्कैम भेजे जाते हैं—निजी चैट गुप्त रहती हैं।",
+    mr: "फक्त संशयास्पद फसवणूक अलर्ट पाठवले जातात—खाजगी चॅट्स गुप्त राहतात.",
+  },
+  manageLink: {
+    en: "Manage",
+    hi: "प्रबंधित करें",
+    mr: "व्यवस्थापन",
+  },
+  allClearTitle: {
+    en: "All Clear — Monitoring Active",
+    hi: "सब सुरक्षित — निगरानी सक्रिय",
+    mr: "सर्व सुरक्षित — देखरेख सक्रिय",
+  },
   noAlertsFound: {
-    en: "No alerts match this filter right now.",
-    hi: "इस फ़िल्टर के लिए कोई अलर्ट नहीं मिला।",
-    mr: "या फिल्टरसाठी कोणतेही अलर्ट आढळले नाहीत.",
+    en: "No flagged threats recorded yet. Threats caught by your protection tools or shared by monitored family members will appear here.",
+    hi: "अभी तक कोई संदिग्ध खतरा दर्ज नहीं हुआ है। सुरक्षा टूल या जुड़े परिवार से मिलने वाले खतरे यहाँ दिखेंगे।",
+    mr: "अद्याप कोणताही संशयास्पद धोका नोंदवला गेलेला नाही. सुरक्षा साधनांमधील किंवा जोडलेल्या सदस्यांचे धोके येथे दिसतील.",
   },
   signalsCountSuffix: {
     en: "signals",
@@ -340,79 +405,134 @@ export const UI_COPY = {
     mr: "खाते आणि कुटुंब मंडळ",
   },
   familyPageSub: {
-    en: "Use UnityVault individually, or link trusted family members so everyone's flagged alerts appear together in one unified shield.",
-    hi: "UnityVault को अकेले इस्तेमाल करें, या भरोसेमंद परिवार के सदस्यों को जोड़ें ताकि सभी के संदिग्ध अलर्ट एक ही स्थान पर दिखें।",
-    mr: "UnityVault वैयक्तिकरीत्या वापरा किंवा विश्वासू कुटुंबीयांना जोडा, जेणेकरून सर्वांचे संशयास्पद अलर्ट एकाच सुरक्षा कवचात दिसतील.",
+    en: "Use Dekh-Rekh individually, or invite trusted family members by email with explicit consent.",
+    hi: "Dekh-Rekh को अकेले उपयोग करें, या स्पष्ट सहमति के साथ ईमेल द्वारा परिवार के सदस्यों को जोड़ें।",
+    mr: "Dekh-Rekh वैयक्तिकरीत्या वापरा किंवा स्पष्ट संमतीसह ईमेलद्वारे कुटुंबातील सदस्यांना आमंत्रित करा.",
   },
   accountCardTitle: {
-    en: "Your UnityVault Account",
-    hi: "आपका UnityVault खाता",
-    mr: "तुमचे UnityVault खाते",
+    en: "Signed-In Account",
+    hi: "लॉगिन किया गया खाता",
+    mr: "लॉगिन केलेले खाते",
   },
-  accountAuthBadge: {
-    en: "Phase 2 connects Supabase Sign-In / Sign-Up here",
-    hi: "Phase 2 में यहाँ Supabase लॉगिन / साइन-अप जुड़ेगा",
-    mr: "Phase 2 मध्ये येथे Supabase लॉगिन / साइन-अप जोडले जाईल",
+  inviteCodeHeading: {
+    en: "Invite a Family Member",
+    hi: "परिवार के सदस्य को आमंत्रित करें",
+    mr: "कुटुंबातील सदस्याला आमंत्रित करा",
   },
-  inviteCodeLabel: {
-    en: "Your Family Invite Code",
-    hi: "आपका परिवार आमंत्रण कोड",
-    mr: "तुमचा कुटुंब निमंत्रण कोड",
+  inviteEmailLabel: {
+    en: "Family Member Email (Gmail)",
+    hi: "परिवार के सदस्य का ईमेल (Gmail)",
+    mr: "कुटुंबातील सदस्याचा ईमेल (Gmail)",
   },
-  addMemberHeading: {
-    en: "Add a Family Member",
-    hi: "परिवार का सदस्य जोड़ें",
-    mr: "कुटुंबातील सदस्य जोडा",
+  inviteRelationLabel: {
+    en: "Who are you protecting?",
+    hi: "आप किसकी सुरक्षा कर रहे हैं?",
+    mr: "तुम्ही कोणाचे संरक्षण करत आहात?",
   },
-  addMemberNamePlaceholder: {
-    en: "Member name (e.g., Meera Deshmukh)",
-    hi: "सदस्य का नाम (जैसे मीरा देशमुख)",
-    mr: "सदस्याचे नाव (उदा. मीरा देशमुख)",
+  previewInviteBtn: {
+    en: "Review & Accept",
+    hi: "समीक्षा करें व स्वीकारें",
+    mr: "तपासा आणि स्वीकारा",
+  },
+  declineInviteBtn: {
+    en: "Decline",
+    hi: "अस्वीकार करें",
+    mr: "नाकारा",
+  },
+  cancelInviteBtn: {
+    en: "Cancel",
+    hi: "रद्द करें",
+    mr: "रद्द करा",
   },
   addMemberRelationPlaceholder: {
-    en: "Relation (e.g., Mother, Son)",
-    hi: "रिश्ता (जैसे माताजी, बेटा)",
-    mr: "नाते (उदा. आई, मुलगा)",
+    en: "e.g., Father, Mother, Son, Spouse",
+    hi: "जैसे पिताजी, माताजी, बेटा, जीवनसाथी",
+    mr: "उदा. वडील, आई, मुलगा, जोडीदार",
   },
   addMemberEmailPlaceholder: {
-    en: "Email or invite code",
-    hi: "ईमेल या आमंत्रण कोड",
-    mr: "ईमेल किंवा निमंत्रण कोड",
+    en: "familymember@gmail.com",
+    hi: "familymember@gmail.com",
+    mr: "familymember@gmail.com",
   },
-  addMemberBtn: {
-    en: "Link to Family Circle",
-    hi: "परिवार मंडल में जोड़ें",
-    mr: "कुटुंब मंडळात जोडा",
+  createInviteBtn: {
+    en: "Send Family Invitation",
+    hi: "परिवार आमंत्रण भेजें",
+    mr: "कुटुंब निमंत्रण पाठवा",
   },
   linkedMembersHeading: {
-    en: "Linked Members",
-    hi: "जुड़े हुए सदस्य",
-    mr: "जोडलेले सदस्य",
+    en: "Family Links",
+    hi: "परिवार लिंक",
+    mr: "कुटुंब जोडण्या",
   },
   noLinkedMembersNote: {
-    en: "Individual Mode Active — No external members linked right now. Add a family member above to merge feeds.",
-    hi: "व्यक्तिगत मोड सक्रिय — अभी कोई अन्य सदस्य जुड़ा नहीं है। फ़ीड जोड़ने के लिए ऊपर सदस्य जोड़ें।",
-    mr: "वैयक्तिक मोड सक्रिय — सध्या कोणताही बाह्य सदस्य जोडलेला नाही. अलर्ट एकत्र पाहण्यासाठी वरून सदस्य जोडा.",
+    en: "Individual Mode Active — No family members linked yet. Enter a family member's email above to send an invitation.",
+    hi: "व्यक्तिगत मोड सक्रिय — अभी कोई सदस्य जुड़ा नहीं है। आमंत्रण भेजने के लिए ऊपर परिवार के सदस्य का ईमेल दर्ज करें।",
+    mr: "वैयक्तिक मोड सक्रिय — अद्याप कोणताही सदस्य जोडलेला नाही. निमंत्रण पाठवण्यासाठी वर सदस्याचा ईमेल टाका.",
   },
-  consentActiveLabel: {
-    en: "Sharing Flagged Alerts",
-    hi: "फ्लैग अलर्ट साझा",
-    mr: "फक्त धोका अलर्ट शेअर",
+  pendingOutgoingLabel: {
+    en: "Pending Acceptance",
+    hi: "स्वीकृति लंबित",
+    mr: "स्वीकृती प्रलंबित",
   },
-  consentPausedLabel: {
+  incomingInvitesHeading: {
+    en: "Pending Protection Requests For You",
+    hi: "आपके लिए लंबित सुरक्षा अनुरोध",
+    mr: "तुमच्यासाठी प्रलंबित संरक्षण विनंत्या",
+  },
+  consentModalTitle: {
+    en: "Legal Consent & Privacy Disclosure",
+    hi: "कानूनी सहमति और गोपनीयता सूचना",
+    mr: "कायदेशीर संमती आणि गोपनीयता सूचना",
+  },
+  consentModalBody: {
+    en: "By approving, ONLY flagged scam and spam threat alerts from your account will appear on your protector's dashboard. Your private chats, ordinary SMS, and personal emails are NEVER shared. Their personal alerts stay private to them.",
+    hi: "स्वीकार करने पर केवल आपके खाते के फ्लैग किए गए स्कैम व खतरे वाले अलर्ट ही आपके रक्षक के डैशबोर्ड पर दिखेंगे। आपकी निजी चैट, सामान्य SMS और निजी ईमेल कभी साझा नहीं होते। उनके निजी अलर्ट आपके पास नहीं आते।",
+    mr: "मंजुरी दिल्यास फक्त तुमच्या खात्यातील संशयास्पद फसवणूक व धोका अलर्टच तुमच्या रक्षकाच्या डॅशबोर्डवर दिसतील. तुमच्या खाजगी चॅट्स, नेहमीचे SMS आणि वैयक्तिक ईमेल कधीच शेअर होत नाहीत. त्यांचे वैयक्तिक अलर्ट त्यांच्यापुरतेच राहतात.",
+  },
+  consentShareToggle: {
+    en: "I agree to share ONLY flagged scam & threat alerts from my account",
+    hi: "मैं अपने खाते से केवल फ्लैग किए गए स्कैम व खतरा अलर्ट साझा करने की सहमति देता/देती हूँ",
+    mr: "मी माझ्या खात्यातून फक्त संशयास्पद फसवणूक व धोका अलर्ट शेअर करण्यास संमती देतो/देते",
+  },
+  approveConsentBtn: {
+    en: "Approve & Share Threat Alerts",
+    hi: "सहमति दें व अलर्ट साझा करें",
+    mr: "संमती द्या आणि धोका अलर्ट शेअर करा",
+  },
+  statusMonitoringLabel: {
+    en: "Monitoring Their Alerts",
+    hi: "आप उनके अलर्ट देख रहे हैं",
+    mr: "तुम्ही त्यांचे अलर्ट पाहत आहात",
+  },
+  statusSharingOnLabel: {
+    en: "Threat Alerts Shared: ON",
+    hi: "खतरा अलर्ट साझा: चालू",
+    mr: "धोका अलर्ट शेअर: सुरू",
+  },
+  statusSharingPausedLabel: {
     en: "Sharing Paused",
     hi: "साझा करना रुका है",
-    mr: "शेअरिंग थांबवलेले",
+    mr: "शेअरिंग थांबवले",
+  },
+  pauseSharingBtn: {
+    en: "Pause",
+    hi: "रोकें",
+    mr: "थांबवा",
+  },
+  resumeSharingBtn: {
+    en: "Resume",
+    hi: "फिर चालू करें",
+    mr: "पुन्हा सुरू करा",
   },
   removeMemberBtn: {
-    en: "Remove",
+    en: "Unlink",
     hi: "हटाएं",
     mr: "काढा",
   },
   whitelistHeading: {
     en: "Trusted Whitelist",
-    hi: "विश्वसनीय सूची (Whitelist)",
-    mr: "विश्वासू यादी (Whitelist)",
+    hi: "विश्वसनीय सूची",
+    mr: "विश्वासू यादी",
   },
   whitelistDesc: {
     en: "Known banks, doctors, or local shops never trigger false alarms.",
@@ -434,10 +554,153 @@ export const UI_COPY = {
     hi: "जोड़ें",
     mr: "जोडा",
   },
-  resetDemoBtn: {
-    en: "Reset Demo Data",
-    hi: "डेमो डेटा रीसेट करें",
-    mr: "डेमो डेटा रीसेट करा",
+  devicePairingHeading: {
+    en: "Android Device Pairing (Phase 10 Ready)",
+    hi: "एंड्रॉइड डिवाइस पेयरिंग (Phase 10 तैयार)",
+    mr: "अँड्रॉइड डिव्हाइस पेअरिंग (Phase 10 सज्ज)",
+  },
+  devicePairingDesc: {
+    en: "Generate a 6-digit token to pair your Android shield background service without storing passwords on the device.",
+    hi: "एंड्रॉइड सुरक्षा सेवा को बिना पासवर्ड सहेजे जोड़ने के लिए 6-अंकीय टोकन बनाएं।",
+    mr: "पासवर्ड सेव्ह न करता अँड्रॉइड सुरक्षा सेवा जोडण्यासाठी ६ अंकी टोकन तयार करा.",
+  },
+  generateDeviceBtn: {
+    en: "Generate Device Token",
+    hi: "डिवाइस टोकन बनाएं",
+    mr: "डिव्हाइस टोकन तयार करा",
+  },
+  settingsTitle: {
+    en: "Account Settings",
+    hi: "खाता सेटिंग्स",
+    mr: "खाते सेटिंग्ज",
+  },
+  settingsSub: {
+    en: "Update your display name, preferred language, or account password.",
+    hi: "अपना नाम, पसंदीदा भाषा या खाता पासवर्ड बदलें।",
+    mr: "तुमचे नाव, आवडती भाषा किंवा खाते पासवर्ड बदला.",
+  },
+  profileSectionTitle: {
+    en: "Profile & Language",
+    hi: "प्रोफ़ाइल और भाषा",
+    mr: "प्रोफाइल आणि भाषा",
+  },
+  displayNameLabel: {
+    en: "Display Name",
+    hi: "प्रदर्शित नाम",
+    mr: "दिसणारे नाव",
+  },
+  saveProfileBtn: {
+    en: "Save Name",
+    hi: "नाम सहेजें",
+    mr: "नाव जतन करा",
+  },
+  passwordSectionTitle: {
+    en: "Change Password",
+    hi: "पासवर्ड बदलें",
+    mr: "पासवर्ड बदला",
+  },
+  newPasswordLabel: {
+    en: "New Password",
+    hi: "नया पासवर्ड",
+    mr: "नवीन पासवर्ड",
+  },
+  confirmPasswordLabel: {
+    en: "Confirm New Password",
+    hi: "नए पासवर्ड की पुष्टि करें",
+    mr: "नवीन पासवर्डची खात्री करा",
+  },
+  updatePasswordBtn: {
+    en: "Update Password",
+    hi: "पासवर्ड अपडेट करें",
+    mr: "पासवर्ड अपडेट करा",
+  },
+  passwordMismatchError: {
+    en: "Passwords do not match.",
+    hi: "दोनों पासवर्ड मेल नहीं खाते।",
+    mr: "दोन्ही पासवर्ड जुळत नाहीत.",
+  },
+  passwordUpdatedMsg: {
+    en: "Password updated successfully.",
+    hi: "पासवर्ड सफलतापूर्वक बदल गया।",
+    mr: "पासवर्ड यशस्वीरित्या बदलला.",
+  },
+};
+
+export const AUTH_COPY = {
+  loginTitle: {
+    en: "Sign in to Dekh-Rekh",
+    hi: "Dekh-Rekh में लॉगिन करें",
+    mr: "Dekh-Rekh मध्ये लॉगिन करा",
+  },
+  loginSubtitle: {
+    en: "Access your personal shield and linked family alerts.",
+    hi: "अपने व्यक्तिगत सुरक्षा कवच और परिवार के अलर्ट देखें।",
+    mr: "तुमचे वैयक्तिक सुरक्षा कवच आणि कुटुंबाचे अलर्ट पहा.",
+  },
+  signupTitle: {
+    en: "Create Your Dekh-Rekh Account",
+    hi: "अपना Dekh-Rekh खाता बनाएं",
+    mr: "तुमचे Dekh-Rekh खाते तयार करा",
+  },
+  signupSubtitle: {
+    en: "Start individually in seconds—link family members whenever you choose.",
+    hi: "कुछ सेकंड में अकेले शुरुआत करें—जब चाहें परिवार को जोड़ें।",
+    mr: "काही सेकंदांत वैयक्तिक सुरुवात करा—वाटेल तेव्हा कुटुंबातील सदस्यांना जोडा.",
+  },
+  fullNameLabel: {
+    en: "Full Name",
+    hi: "पूरा नाम",
+    mr: "पूर्ण नाव",
+  },
+  emailLabel: {
+    en: "Email Address",
+    hi: "ईमेल पता",
+    mr: "ईमेल पत्ता",
+  },
+  passwordLabel: {
+    en: "Password",
+    hi: "पासवर्ड",
+    mr: "पासवर्ड",
+  },
+  preferredLangLabel: {
+    en: "Preferred Language",
+    hi: "पसंदीदा भाषा",
+    mr: "आवडती भाषा",
+  },
+  loginButton: {
+    en: "Sign In",
+    hi: "लॉगिन करें",
+    mr: "लॉगिन करा",
+  },
+  signupButton: {
+    en: "Create Account",
+    hi: "खाता बनाएं",
+    mr: "खाते तयार करा",
+  },
+  noAccountPrompt: {
+    en: "New to Dekh-Rekh?",
+    hi: "Dekh-Rekh पर नए हैं?",
+    mr: "Dekh-Rekh वर नवीन आहात?",
+  },
+  hasAccountPrompt: {
+    en: "Already have an account?",
+    hi: "पहले से खाता है?",
+    mr: "आधीच खाते आहे का?",
+  },
+  goToSignup: {
+    en: "Create an account",
+    hi: "नया खाता बनाएं",
+    mr: "नवीन खाते तयार करा",
+  },
+  goToLogin: {
+    en: "Sign in instead",
+    hi: "लॉगिन करें",
+    mr: "लॉगिन करा",
+  },
+  privacyFooter: {
+    en: "Consent-first architecture • Private chats are never uploaded or shared.",
+    hi: "सहमति-आधारित सुरक्षा • निजी चैट कभी अपलोड या साझा नहीं होतीं।",
+    mr: "संमती-आधारित सुरक्षा • खाजगी चॅट्स कधीच अपलोड किंवा शेअर होत नाहीत.",
   },
 };
 
@@ -453,9 +716,9 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "WhatsApp, SMS, स्क्रीनशॉट किंवा PDF तपासा",
   },
   messageCardDesc: {
-    en: "Paste suspicious text below or test a sample. In Phase 5 & 8, Android Share → UnityVault also drops messages and bill PDFs directly here.",
-    hi: "नीचे संदिग्ध संदेश पेस्ट करें या नमुना जांचें। Phase 5 व 8 में Android Share → UnityVault सीधे संदेश और PDF यहाँ भेजेगा।",
-    mr: "खाली संशयास्पद मजकूर पेस्ट करा किंवा नमुना पहा. Phase 5 व 8 मध्ये Android Share → UnityVault थेट मेसेज व PDF येथे पाठवेल.",
+    en: "Paste suspicious text below or test a sample. In Phase 5 & 8, Android Share → Dekh-Rekh also drops messages and bill PDFs directly here.",
+    hi: "नीचे संदिग्ध संदेश पेस्ट करें या नमुना जांचें। Phase 5 व 8 में Android Share → Dekh-Rekh सीधे संदेश और PDF यहाँ भेजेगा।",
+    mr: "खाली संशयास्पद मजकूर पेस्ट करा किंवा नमुना पहा. Phase 5 व 8 मध्ये Android Share → Dekh-Rekh थेट मेसेज व PDF येथे पाठवेल.",
   },
   messageTextareaPlaceholder: {
     en: "Paste any suspicious WhatsApp message, SMS, or KYC link here...",
@@ -463,9 +726,9 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "कोणताही संशयास्पद WhatsApp मेसेज, SMS किंवा KYC लिंक येथे पेस्ट करा...",
   },
   previewCheckBtn: {
-    en: "Run Preview Check",
-    hi: "सुरक्षा जांच चलाएं",
-    mr: "सुरक्षा तपासणी करा",
+    en: "Analyze Now (Live AI)",
+    hi: "अभी लाइव AI से जांचें",
+    mr: "आत्ता थेट AI ने तपासा",
   },
   loadPresetBtn: {
     en: "Load Electricity Scam Sample",
@@ -478,14 +741,14 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "स्क्रीनशॉट आणि बनावट PDF तपासणी",
   },
   pdfDesc: {
-    en: "Drop WhatsApp screenshots (.png, .jpg) or fake electricity / court notice PDFs (.pdf). Gemini Multimodal inspects visual layout and embedded QR links in Phase 3 & 5.",
-    hi: "WhatsApp स्क्रीनशॉट (.png, .jpg) या नकली बिजली / कोर्ट नोटिस PDF (.pdf) जांचें। Phase 3 व 5 में Gemini इन्हें पढ़कर खतरा बताता है।",
-    mr: "WhatsApp स्क्रीनशॉट (.png, .jpg) किंवा बनावट वीज / कोर्ट नोटीस PDF (.pdf) तपासा. Phase 3 व 5 मध्ये Gemini थेट मजकूर आणि QR तपासते.",
+    en: "Upload a WhatsApp screenshot (.png, .jpg, .webp) or fake electricity / court notice PDF (.pdf). Gemini Multimodal AI inspects visual cues and embedded QR links live.",
+    hi: "WhatsApp स्क्रीनशॉट (.png, .jpg, .webp) या नकली बिजली / कोर्ट नोटिस PDF (.pdf) अपलोड करें। Gemini Multimodal AI इसे लाइव पढ़कर खतरा पहचानता है।",
+    mr: "WhatsApp स्क्रीनशॉट (.png, .jpg, .webp) किंवा बनावट वीज / कोर्ट नोटीस PDF (.pdf) अपलोड करा. Gemini Multimodal AI थेट मजकूर आणि QR तपासते.",
   },
   pdfBtn: {
-    en: "Preview PDF / Screenshot Check",
-    hi: "PDF / स्क्रीनशॉट जांच देखें",
-    mr: "PDF / स्क्रीनशॉट तपासणी पहा",
+    en: "Upload & Analyze File",
+    hi: "फ़ाइल अपलोड करें व जांचें",
+    mr: "फाइल अपलोड करून तपासा",
   },
   qrScannerTitle: {
     en: "Camera & Screenshot QR Inspector",
@@ -498,9 +761,9 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "पेमेंट अ‍ॅप उघडण्यापूर्वीच upi://pay लिंक आणि वेबसाइट URL तपासते.",
   },
   qrSimulateBtn: {
-    en: "Simulate Malicious UPI QR Scan",
-    hi: "नकली UPI QR स्कैन जांचें",
-    mr: "बनावट UPI QR स्कॅन तपासा",
+    en: "Run Live UPI QR Check",
+    hi: "लाइव UPI QR जांचें",
+    mr: "थेट UPI QR तपासा",
   },
   qrAnatomyTitle: {
     en: "Sample upi://pay Anatomy Check",
@@ -558,9 +821,9 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "कॉल रेकॉर्डिंग (.mp3, .m4a, .wav) किंवा WhatsApp व्हॉइस नोट अपलोड करा. Gemini थेट ऐकून डिजिटल अरेस्ट किंवा OTP दबाव ओळखते.",
   },
   audioBtn: {
-    en: "Preview Audio Scam Check",
-    hi: "ऑडियो स्कैम जांच देखें",
-    mr: "ऑडिओ फसवणूक तपासणी पहा",
+    en: "Upload Audio Clip (.mp3 / .wav / .m4a)",
+    hi: "ऑडियो क्लिप अपलोड करें (.mp3 / .wav / .m4a)",
+    mr: "ऑडिओ क्लिप अपलोड करा (.mp3 / .wav / .m4a)",
   },
   emailTitle: {
     en: "Authorized Gmail Phishing Protection",
@@ -573,19 +836,19 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "स्पष्ट संमतीने (gmail.readonly) जोडले जाते. नेहमीचे ईमेल दुर्लक्षित केले जातात; फक्त बनावट बँक ईमेल आणि धोकादायक फाइल्सवर अलर्ट येतो.",
   },
   emailBtn: {
-    en: "Preview Gmail Phishing Scan",
-    hi: "Gmail फ़िशिंग स्कैन देखें",
-    mr: "Gmail फिशिंग स्कॅन पहा",
+    en: "Analyze Email Content Live",
+    hi: "ईमेल सामग्री लाइव जांचें",
+    mr: "ईमेल मजकूर थेट तपासा",
   },
   previewResultHeader: {
-    en: "High-Risk Scam Indicators Detected (Phase 1 Preview)",
-    hi: "उच्च जोखिम वाले स्कैम संकेत मिले (Phase 1 पूर्वावलोकन)",
-    mr: "अतिधोकादायक फसवणूक संकेत आढळले (Phase 1 पूर्वावलोकन)",
+    en: "Live 5-Stage Security Verdict",
+    hi: "लाइव 5-चरणीय सुरक्षा परिणाम",
+    mr: "थेट ५-टप्प्यांचा सुरक्षा अहवाल",
   },
   moduleAlertsHeading: {
-    en: "Recent Alerts From This Tool",
-    hi: "इस टूल से हाल के अलर्ट",
-    mr: "या साधनातील अलीकडील अलर्ट",
+    en: "Recorded Alerts From This Tool",
+    hi: "इस टूल से दर्ज अलर्ट",
+    mr: "या साधनातील नोंदवलेले अलर्ट",
   },
 };
 
@@ -606,19 +869,19 @@ export const HELPLINE_SAMPLE_SCRIPT: Record<
   }
 > = {
   en: {
-    title: "UnityVault Safety Bot",
+    title: "Dekh-Rekh Safety Bot",
     subtitle: "AI Guidance Assistant • English",
     greeting:
-      "Namaskar! I am UnityVault Safety Bot. Share any confusing message, bill PDF, call, or QR code—I will explain clearly in simple words.",
+      "Namaskar! I am Dekh-Rekh Safety Bot. Share any confusing message, bill PDF, call, or QR code—I will explain clearly in simple words.",
     sampleWarning:
-      "UnityVault detected strong scam indicators in that alert. Never share your OTP, UPI PIN, or install AnyDesk. Real utilities or banks never force payment via personal links.",
+      "Dekh-Rekh detected strong scam indicators in that alert. Never share your OTP, UPI PIN, or install AnyDesk. Real utilities or banks never force payment via personal links.",
     quickPrompts: [
       "Is this electricity bill disconnection message real?",
       "Someone asked me to scan a QR code to receive money",
       "A caller says my SIM or KYC will be blocked today",
     ],
     safetyRule:
-      "Safety Rule: UnityVault AI will NEVER ask for your OTP, UPI PIN, passwords, or money.",
+      "Safety Rule: Dekh-Rekh AI will NEVER ask for your OTP, UPI PIN, passwords, or money.",
     replyFallback:
       "Safe advice: Do NOT tap unknown links, enter your UPI PIN, or install AnyDesk. Verify directly on the official number printed on your bank card or physical bill.",
     listenLabel: "Listen Aloud",
@@ -627,19 +890,19 @@ export const HELPLINE_SAMPLE_SCRIPT: Record<
     inputPlaceholder: "Ask about any message, call, PDF, or QR...",
   },
   hi: {
-    title: "UnityVault सुरक्षा बॉट",
+    title: "Dekh-Rekh सुरक्षा बॉट",
     subtitle: "AI सुरक्षा सहायक • हिन्दी",
     greeting:
-      "नमस्कार! मैं UnityVault सुरक्षा बॉट हूँ। आपको जो संदेश, बिल PDF, कॉल या QR कोड संदिग्ध लगे, वह पूछें—मैं आसान भाषा में समझाऊँगा।",
+      "नमस्कार! मैं Dekh-Rekh सुरक्षा बॉट हूँ। आपको जो संदेश, बिल PDF, कॉल या QR कोड संदिग्ध लगे, वह पूछें—मैं आसान भाषा में समझाऊँगा।",
     sampleWarning:
-      "UnityVault को इस अलर्ट में धोखाधड़ी के गंभीर संकेत मिले हैं। कभी भी अपना OTP, UPI PIN न बताएं और AnyDesk ऐप डाउनलोड न करें।",
+      "Dekh-Rekh को इस अलर्ट में धोखाधड़ी के गंभीर संकेत मिले हैं। कभी भी अपना OTP, UPI PIN न बताएं और AnyDesk ऐप डाउनलोड न करें।",
     quickPrompts: [
       "क्या आज रात बिजली कटने वाला यह मैसेज असली है?",
       "कोई पैसे भेजने के लिए QR कोड स्कैन करने को कह रहा है",
       "फोन पर बोल रहे हैं कि आज मेरा KYC और सिम बंद हो जाएगा",
     ],
     safetyRule:
-      "सुरक्षा नियम: UnityVault AI कभी भी आपका OTP, UPI PIN, पासवर्ड या पैसे नहीं मांगेगा।",
+      "सुरक्षा नियम: Dekh-Rekh AI कभी भी आपका OTP, UPI PIN, पासवर्ड या पैसे नहीं मांगेगा।",
     replyFallback:
       "सुरक्षित सलाह: किसी अनजान लिंक पर क्लिक न करें, UPI PIN न डालें और AnyDesk इंस्टॉल न करें। पुष्टि के लिए केवल बैंक कार्ड या बिल पर छपे असली नंबर पर कॉल करें।",
     listenLabel: "सुनें",
@@ -648,19 +911,19 @@ export const HELPLINE_SAMPLE_SCRIPT: Record<
     inputPlaceholder: "किसी भी संदेश, कॉल, PDF या QR के बारे में पूछें...",
   },
   mr: {
-    title: "UnityVault सुरक्षा बॉट",
+    title: "Dekh-Rekh सुरक्षा बॉट",
     subtitle: "AI सुरक्षा सहाय्यक • मराठी",
     greeting:
-      "नमस्कार! मी UnityVault सुरक्षा बॉट आहे. तुम्हाला कोणताही मेसेज, बिल PDF, कॉल किंवा QR कोड संशयास्पद वाटल्यास विचारा—मी सोप्या भाषेत समजावून सांगेन.",
+      "नमस्कार! मी Dekh-Rekh सुरक्षा बॉट आहे. तुम्हाला कोणताही मेसेज, बिल PDF, कॉल किंवा QR कोड संशयास्पद वाटल्यास विचारा—मी सोप्या भाषेत समजावून सांगेन.",
     sampleWarning:
-      "UnityVault ला या अलर्टमध्ये फसवणुकीचे स्पष्ट संकेत दिसले आहेत. कृपया तुमचा OTP, UPI PIN कोणालाही सांगू नका आणि AnyDesk डाउनलोड करू नका.",
+      "Dekh-Rekh ला या अलर्टमध्ये फसवणुकीचे स्पष्ट संकेत दिसले आहेत. कृपया तुमचा OTP, UPI PIN कोणालाही सांगू नका आणि AnyDesk डाउनलोड करू नका.",
     quickPrompts: [
       "आज रात्री वीज बिल कट होईल हा मेसेज खरा आहे का?",
       "पैसे मिळवण्यासाठी कोणीतरी QR कोड स्कॅन करायला सांगत आहे",
       "कॉलवरून सांगत आहेत की माझे KYC आज बंद होणार आहे",
     ],
     safetyRule:
-      "सुरक्षा हमी: UnityVault AI कधीही तुमचा OTP, UPI PIN, पासवर्ड किंवा पैसे मागणार नाही.",
+      "सुरक्षा हमी: Dekh-Rekh AI कधीही तुमचा OTP, UPI PIN, पासवर्ड किंवा पैसे मागणार नाही.",
     replyFallback:
       "सुरक्षित सल्ला: अनोळखी लिंक उघडू नका, UPI PIN टाकू नका आणि AnyDesk इन्स्टॉल करू नका. खात्री करण्यासाठी बँक कार्ड किंवा खऱ्या बिलावरील अधिकृत नंबरवरच कॉल करा.",
     listenLabel: "ऐका",

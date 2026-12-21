@@ -4,45 +4,62 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowRight,
+  Database,
   Lock,
+  RefreshCw,
+  ScanSearch,
   Search,
   ShieldCheck,
+  Sparkles,
   UserPlus,
   Users,
-  Zap,
 } from "lucide-react";
+import { LiveThreatScanner } from "@/components/LiveThreatScanner";
 import { RiskBadge, SourceIcon, StatusPill } from "@/components/RiskBadge";
 import { useUnityVault } from "@/components/UnityVaultProvider";
 import { PROTECTION_MODULES } from "@/data/mockThreats";
-import { pickText, SOURCE_LABELS, UI_COPY } from "@/data/translations";
+import {
+  formatRelativeTime,
+  pickText,
+  SOURCE_LABELS,
+  UI_COPY,
+} from "@/data/translations";
 import type { ThreatSource } from "@/types/unityvault";
 
 export function UnifiedDashboardView() {
   const {
+    loading,
+    schemaPending,
+    profile,
     language,
     members,
     selectedMemberId,
     setSelectedMemberId,
     threats,
     openThreatDrawer,
-    simulateIncomingScam,
+    refreshWorkspace,
   } = useUnityVault();
 
   const [sourceFilter, setSourceFilter] = useState<"all" | ThreatSource>("all");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
 
-  const activeLinkedMembers = members.filter(
-    (m) => m.isSelf || m.consentActive
+  // Accounts THIS user can view/monitor (Self + anyone sharing alerts with user)
+  const monitoredMembers = members.filter(
+    (m) => m.isSelf || (m.status === "active" && m.consentActive)
   );
-  const hasFamilyLinked = activeLinkedMembers.length > 1;
+  const isProtector = monitoredMembers.length > 1;
+
+  // Family protectors who receive THIS user's flagged threats
+  const protectorsWatchingMe = members.filter(
+    (m) => !m.isSelf && m.status === "active" && m.iShareWithThem
+  );
+
+  const effectiveSelectedId = isProtector ? selectedMemberId : "all";
 
   const memberFilteredThreats = threats.filter((item) => {
-    const memberObj = members.find((m) => m.id === item.memberId);
-    if (memberObj && !memberObj.isSelf && !memberObj.consentActive) {
-      return false;
-    }
-    if (selectedMemberId !== "all" && item.memberId !== selectedMemberId) {
+    if (effectiveSelectedId !== "all" && item.memberId !== effectiveSelectedId) {
       return false;
     }
     return true;
@@ -67,27 +84,67 @@ export function UnifiedDashboardView() {
       (t) => t.source === source && t.status === "open"
     ).length;
 
+  if (schemaPending) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+        <div className="rounded-3xl border-2 border-saffron-brand/50 bg-surface p-7 shadow-lg">
+          <div className="flex items-center gap-3 text-indigo-brand">
+            <Database className="h-7 w-7 text-saffron-brand" />
+            <h1 className="text-xl font-extrabold">
+              Supabase Database Migration Needed
+            </h1>
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
+            Please run the latest SQL migration file (
+            <code className="rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-ink">
+              supabase/migrations/003_directional_family_links.sql
+            </code>{" "}
+            or{" "}
+            <code className="rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-ink">
+              001_phase2_schema.sql
+            </code>
+            ) in your Supabase SQL Editor, then click Retry.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-brand px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-soft"
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span>Retry Connection</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-7 px-4 py-6 pb-20 sm:px-6">
-      {/* Compact Unified Shield Header */}
-      <section className="relative overflow-hidden rounded-3xl bg-indigo-brand p-6 text-white shadow-lg sm:p-7">
+      {/* Premium Shield Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-brand via-indigo-brand to-indigo-soft p-6 text-white shadow-xl sm:p-8">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-16 h-56 w-56 rounded-full bg-saffron-brand/20 blur-2xl"
+          className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-saffron-brand/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-16 left-1/3 h-44 w-44 rounded-full bg-white/5 blur-2xl"
         />
 
-        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-          <div className="space-y-2.5">
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-saffron-tint">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-saffron-tint backdrop-blur-xs">
                 <ShieldCheck className="h-3.5 w-3.5 text-saffron-bright" />
                 <span>
-                  {hasFamilyLinked
-                    ? `${activeLinkedMembers.length} ${pickText(
-                        UI_COPY.navFamily,
-                        language
-                      )}`
-                    : members[0]?.name}
+                  {loading
+                    ? "..."
+                    : isProtector
+                      ? `${monitoredMembers.length} ${pickText(
+                          UI_COPY.navFamily,
+                          language
+                        )}`
+                      : profile?.fullName || profile?.email}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-indigo-100">
@@ -97,80 +154,121 @@ export function UnifiedDashboardView() {
             </div>
 
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {hasFamilyLinked
+              {isProtector
                 ? pickText(UI_COPY.dashboardTitleFamily, language)
                 : pickText(UI_COPY.dashboardTitleIndividual, language)}
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-indigo-100 sm:text-base">
-              {hasFamilyLinked
+              {isProtector
                 ? pickText(UI_COPY.dashboardSubFamily, language)
                 : pickText(UI_COPY.dashboardSubIndividual, language)}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => simulateIncomingScam()}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-2xl bg-saffron-brand px-5 py-3 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-saffron-bright hover:text-indigo-brand lg:self-center"
-          >
-            <Zap className="h-4 w-4" />
-            <span>{pickText(UI_COPY.testAlertBtn, language)}</span>
-          </button>
+          {/* Right Side of Banner: Premium Protector Card (for Protected Member) + Test Alert */}
+          <div className="flex shrink-0 flex-col items-stretch gap-3 sm:flex-row lg:flex-col lg:items-end">
+            {protectorsWatchingMe.length > 0 && (
+              <div className="rounded-2xl border border-saffron-bright/45 bg-gradient-to-br from-white/15 to-saffron-brand/15 px-4 py-3.5 shadow-lg backdrop-blur-md sm:min-w-72">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-saffron-bright">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {pickText(UI_COPY.sharingBannerEyebrow, language)}
+                  </span>
+                  <Link
+                    href="/family"
+                    className="text-[11px] font-bold text-white/90 underline underline-offset-4 hover:text-saffron-bright"
+                  >
+                    {pickText(UI_COPY.manageLink, language)} →
+                  </Link>
+                </div>
+                <div className="mt-1.5 text-sm font-extrabold text-white">
+                  {pickText(UI_COPY.sharingBannerTitle, language)}{" "}
+                  <span className="text-saffron-bright">
+                    {protectorsWatchingMe.map((p) => p.name).join(", ")}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-indigo-100">
+                  {pickText(UI_COPY.sharingBannerSub, language)}
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setScannerOpen((v) => !v)}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-saffron-brand px-5 py-3 text-sm font-extrabold text-white shadow-md transition-all hover:bg-saffron-bright hover:text-indigo-brand disabled:opacity-60"
+            >
+              <ScanSearch className="h-4 w-4" />
+              <span>{pickText(UI_COPY.testAlertBtn, language)}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Family Member Name Switcher */}
-        <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-white/15 pt-4">
-          {hasFamilyLinked && (
+        {/* Account Switcher — shown ONLY when monitoring linked family accounts (e.g., Son) */}
+        {isProtector && (
+          <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-white/15 pt-4">
             <button
               type="button"
               onClick={() => setSelectedMemberId("all")}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-                selectedMemberId === "all"
-                  ? "bg-saffron-bright text-indigo-brand"
+                effectiveSelectedId === "all"
+                  ? "bg-saffron-bright text-indigo-brand shadow-xs"
                   : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
               <Users className="h-3.5 w-3.5" />
               <span>{pickText(UI_COPY.allFamilyPill, language)}</span>
             </button>
-          )}
 
-          {activeLinkedMembers.map((member) => {
-            const active =
-              selectedMemberId === member.id ||
-              (!hasFamilyLinked && member.isSelf);
-            return (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => setSelectedMemberId(member.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-                  active
-                    ? "bg-white text-indigo-brand shadow-xs"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                <span>{member.name}</span>
-                <span className="opacity-70">
-                  (
-                  {member.isSelf
-                    ? pickText(UI_COPY.youLabel, language)
-                    : pickText(member.relation, language)}
-                  )
-                </span>
-              </button>
-            );
-          })}
+            {monitoredMembers.map((member) => {
+              const active = effectiveSelectedId === member.id;
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => setSelectedMemberId(member.id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+                    active
+                      ? "bg-white text-indigo-brand shadow-xs"
+                      : "bg-white/10 text-white hover:bg-white/20"
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                      active
+                        ? "bg-indigo-brand text-white"
+                        : "bg-white/20 text-white"
+                    }`}
+                  >
+                    {member.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span>{member.name}</span>
+                  <span className="opacity-70">
+                    (
+                    {member.isSelf
+                      ? pickText(UI_COPY.youLabel, language)
+                      : member.relation}
+                    )
+                  </span>
+                </button>
+              );
+            })}
 
-          <Link
-            href="/family"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-white/35 px-3 py-2 text-xs font-semibold text-saffron-tint transition-colors hover:bg-white/10"
-          >
-            <UserPlus className="h-3.5 w-3.5" />
-            <span>{pickText(UI_COPY.addMemberLink, language)}</span>
-          </Link>
-        </div>
+            <Link
+              href="/family"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-white/35 px-3 py-2 text-xs font-semibold text-saffron-tint transition-colors hover:bg-white/10"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>{pickText(UI_COPY.addMemberLink, language)}</span>
+            </Link>
+          </div>
+        )}
       </section>
+
+      {scannerOpen && (
+        <LiveThreatScanner onClose={() => setScannerOpen(false)} />
+      )}
 
       {/* Four Protection Tools */}
       <section className="space-y-3">
@@ -184,11 +282,15 @@ export function UnifiedDashboardView() {
               <Link
                 key={mod.slug}
                 href={`/tools/${mod.slug}`}
-                className="group flex flex-col justify-between rounded-2xl border border-border-warm bg-surface p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-indigo-brand/45 hover:shadow-md"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border-warm bg-surface p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-indigo-brand/45 hover:shadow-md"
               >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-brand via-saffron-brand to-indigo-brand opacity-70 transition-opacity group-hover:opacity-100"
+                />
                 <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-brand text-white transition-colors group-hover:bg-indigo-soft">
+                  <div className="flex items-start justify-between gap-2 pt-1">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-brand text-white shadow-xs transition-colors group-hover:bg-indigo-soft">
                       <SourceIcon source={mod.source} className="h-5 w-5" />
                     </span>
                     {count > 0 && (
@@ -269,9 +371,21 @@ export function UnifiedDashboardView() {
           </div>
         </div>
 
-        {visibleThreats.length === 0 ? (
+        {loading ? (
           <div className="rounded-3xl border border-border-warm bg-surface p-8 text-center text-sm text-ink-secondary">
-            {pickText(UI_COPY.noAlertsFound, language)}
+            Loading alerts...
+          </div>
+        ) : visibleThreats.length === 0 ? (
+          <div className="rounded-3xl border border-border-warm bg-surface p-8 text-center shadow-xs">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-tint text-indigo-brand">
+              <ShieldCheck className="h-6 w-6 text-saffron-brand" />
+            </span>
+            <h3 className="mt-3 text-base font-extrabold text-ink">
+              {pickText(UI_COPY.allClearTitle, language)}
+            </h3>
+            <p className="mx-auto mt-1 max-w-lg text-sm text-ink-secondary">
+              {pickText(UI_COPY.noAlertsFound, language)}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -288,7 +402,7 @@ export function UnifiedDashboardView() {
                     </span>
                     <RiskBadge level={item.riskLevel} score={item.riskScore} />
                     <StatusPill status={item.status} />
-                    {hasFamilyLinked && (
+                    {isProtector && (
                       <span className="rounded-full bg-indigo-tint px-2.5 py-1 text-xs font-bold text-indigo-brand">
                         {pickText(UI_COPY.forMemberPrefix, language)}{" "}
                         {item.memberName}
@@ -296,7 +410,7 @@ export function UnifiedDashboardView() {
                     )}
                   </div>
                   <span className="text-xs font-semibold text-ink-muted">
-                    {pickText(item.detectedAtLabel, language)}
+                    {formatRelativeTime(item.createdAt, language)}
                   </span>
                 </div>
 
