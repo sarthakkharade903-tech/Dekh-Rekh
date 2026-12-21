@@ -4,11 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   LogOut,
+  Phone,
+  Send,
   User,
 } from "lucide-react";
 import { useUnityVault } from "@/components/UnityVaultProvider";
@@ -19,11 +23,26 @@ import type { Language } from "@/types/unityvault";
 const LANGUAGES: Language[] = ["en", "hi", "mr"];
 
 export function SettingsView() {
-  const { profile, language, setLanguage, updateDisplayName, signOut } =
-    useUnityVault();
+  const {
+    profile,
+    language,
+    setLanguage,
+    updateDisplayName,
+    updateProfilePhone,
+    pushSupported,
+    pushPermission,
+    pushSubscribed,
+    pushSchemaPending,
+    enablePushAlerts,
+    disablePushAlerts,
+    sendTestPushPopup,
+    signOut,
+  } = useUnityVault();
 
   const [nameInput, setNameInput] = useState<string | null>(null);
+  const [phoneInput, setPhoneInput] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -35,13 +54,18 @@ export function SettingsView() {
   } | null>(null);
 
   const effectiveName = nameInput ?? profile?.fullName ?? "";
+  const effectivePhone = phoneInput ?? profile?.phone ?? "";
 
   const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!effectiveName.trim()) return;
     setSavingName(true);
     await updateDisplayName(effectiveName.trim());
+    if (phoneInput !== null) {
+      await updateProfilePhone(phoneInput);
+    }
     setNameInput(null);
+    setPhoneInput(null);
     setSavingName(false);
   };
 
@@ -155,6 +179,26 @@ export function SettingsView() {
                 {profile.email}
               </div>
             )}
+
+            <div>
+              <label
+                htmlFor="settings-phone"
+                className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-ink-secondary"
+              >
+                Callback Phone (Optional — 1-Tap Family Call)
+              </label>
+              <div className="relative">
+                <Phone className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-ink-muted" />
+                <input
+                  id="settings-phone"
+                  type="tel"
+                  value={effectivePhone}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  placeholder="+91 98XXXXXXXX"
+                  className="h-11 w-full rounded-xl border border-border-warm bg-canvas pr-3.5 pl-10 text-sm text-ink focus:border-indigo-brand focus:outline-none"
+                />
+              </div>
+            </div>
 
             <div>
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-ink-secondary">
@@ -279,6 +323,79 @@ export function SettingsView() {
           </form>
         </section>
       </div>
+
+      {/* Browser & Phone Web Push Pop-Ups */}
+      <section className="rounded-3xl border border-border-warm bg-surface p-6 shadow-xs">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-1.5">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-indigo-brand">
+              {pushSubscribed ? (
+                <Bell className="h-5 w-5 text-emerald-600" />
+              ) : (
+                <BellOff className="h-5 w-5 text-saffron-brand" />
+              )}
+              <span>Instant Laptop & Phone Scam Pop-Ups</span>
+            </h2>
+            <p className="max-w-2xl text-xs leading-relaxed text-ink-secondary">
+              {pushSchemaPending
+                ? "Run supabase/migrations/004_phase4_push_and_sos.sql in Supabase SQL Editor first to activate push subscriptions."
+                : pushSubscribed
+                  ? "Active on this browser — Medium, High, Critical & SOS alerts will pop up automatically even when this tab is minimized."
+                  : !pushSupported
+                    ? "Web Push requires Chrome/Edge on localhost or an HTTPS domain."
+                    : pushPermission === "denied"
+                      ? "Notifications are blocked in Chrome/Edge site settings. Reset site permissions to Allow and retry."
+                      : "Enable instant OS corner pop-ups so you never miss an urgent threat or family SOS."}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {pushSubscribed ? (
+              <>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={async () => {
+                    setPushBusy(true);
+                    await sendTestPushPopup();
+                    setPushBusy(false);
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-brand px-4 text-xs font-bold text-white hover:bg-indigo-soft disabled:opacity-60"
+                >
+                  <Send className="h-3.5 w-3.5 text-saffron-bright" />
+                  <span>Send Test Pop-Up</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={async () => {
+                    setPushBusy(true);
+                    await disablePushAlerts();
+                    setPushBusy(false);
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-warm bg-canvas px-4 text-xs font-bold text-ink-secondary hover:text-ink disabled:opacity-60"
+                >
+                  Pause Alerts
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={pushBusy || !pushSupported || pushSchemaPending}
+                onClick={async () => {
+                  setPushBusy(true);
+                  await enablePushAlerts();
+                  setPushBusy(false);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-saffron-brand px-4 text-xs font-extrabold text-white hover:bg-saffron-bright hover:text-indigo-brand disabled:opacity-55"
+              >
+                <Bell className="h-4 w-4" />
+                <span>{pushBusy ? "Enabling..." : "Enable Scam Pop-Ups"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

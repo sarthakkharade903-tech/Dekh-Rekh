@@ -11,6 +11,12 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
+import {
+  getBrowserPushEndpoint,
+  isWebPushSupportedInBrowser,
+  subscribeBrowserToWebPush,
+  unsubscribeBrowserWebPush,
+} from "@/lib/webPushClient";
 import type {
   DeviceToken,
   FamilyMember,
@@ -82,12 +88,25 @@ interface UnityVaultContextValue {
   acknowledgeThreat: (threatId: string, note?: string) => Promise<void>;
   markThreatSafe: (threatId: string) => Promise<void>;
   confirmThreatScam: (threatId: string) => Promise<void>;
+  deleteThreat: (threatId: string) => Promise<boolean>;
   createFamilyInvite: (
     relationLabel: string,
     invitedEmail: string,
     requesterRelation?: string
   ) => Promise<boolean>;
   updateDisplayName: (fullName: string) => Promise<boolean>;
+  updateProfilePhone: (phone: string) => Promise<boolean>;
+  pushSupported: boolean;
+  pushPermission: NotificationPermission | "unsupported";
+  pushSubscribed: boolean;
+  pushSchemaPending: boolean;
+  enablePushAlerts: () => Promise<boolean>;
+  disablePushAlerts: () => Promise<void>;
+  sendTestPushPopup: () => Promise<void>;
+  triggerEmergencySos: (payload: {
+    incidentType: string;
+    note?: string;
+  }) => Promise<{ ok: boolean; threatId?: string; sentCount?: number }>;
   acceptFamilyInvite: (
     linkId: string,
     shareMyThreats: boolean
@@ -138,6 +157,15 @@ export function UnityVaultProvider({
   const [helplineContext, setHelplineContext] =
     useState<HelplineContextData | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushPermission, setPushPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushSchemaPending, setPushSchemaPending] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null
+  );
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -183,6 +211,19 @@ export function UnityVaultProvider({
       setThreats(data.threats);
       setTrustedEntities(data.trustedEntities);
       setDeviceTokens(data.deviceTokens);
+
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const threatParam = params.get("threat");
+        if (threatParam && data.threats.some((t) => t.id === threatParam)) {
+          setSelectedThreatId(threatParam);
+          params.delete("threat");
+          const nextUrl = params.toString()
+            ? `${window.location.pathname}?${params.toString()}`
+            : window.location.pathname;
+          window.history.replaceState({}, "", nextUrl);
+        }
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to load workspace"
@@ -192,17 +233,100 @@ export function UnityVaultProvider({
     }
   }, [showToast]);
 
+  const refreshPushState = useCallback(async () => {
+    const supported = isWebPushSupportedInBrowser();
+    setPushSupported(supported);
+    if (!supported) {
+      setPushPermission("unsupported");
+      setPushSubscribed(false);
+      return;
+    }
+    setPushPermission(Notification.permission);
+    try {
+      const [endpoint, serverRes] = await Promise.all([
+        getBrowserPushEndpoint(),
+        fetch("/api/push/subscribe", { cache: "no-store" }),
+      ]);
+      if (serverRes.ok) {
+        const info = (await serverRes.json()) as {
+          vapidPublicKey?: string | null;
+          endpoints?: string[];
+          schemaPending?: boolean;
+        };
+        if (info.vapidPublicKey) setVapidPublicKey(info.vapidPublicKey);
+        setPushSchemaPending(Boolean(info.schemaPending));
+        setPushSubscribed(
+          Boolean(endpoint && info.endpoints?.includes(endpoint))
+        );
+      } else {
+        setPushSubscribed(Boolean(endpoint));
+      }
+    } catch {
+      setPushSubscribed(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (isAuthPage) return;
     let active = true;
     (async () => {
       if (!active) return;
       await refreshWorkspace();
+      if (active) {
+        await refreshPushState();
+      }
     })();
     return () => {
       active = false;
     };
-  }, [isAuthPage, refreshWorkspace]);
+  }, [isAuthPage, refreshWorkspace, refreshPushState]);
+
+  // Live Supabase Realtime subscription on threat_events (instant sync across linked devices)
+  useEffect(() => {
+    if (isAuthPage || !profile?.id) return;
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`threat-events-live-${profile.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "threat_events",
+        },
+        () => {
+          showToast("🚨 New scam or SOS alert detected — syncing live!");
+          void refreshWorkspace();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "threat_events",
+        },
+        () => {
+          void refreshWorkspace();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "threat_events",
+        },
+        () => {
+          void refreshWorkspace();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [isAuthPage, profile?.id, refreshWorkspace, showToast]);
 
   const setLanguage = useCallback(
     (lang: Language) => {
@@ -330,10 +454,52 @@ export function UnityVaultProvider({
 
   const confirmThreatScam = useCallback(
     async (threatId: string) => {
-      await updateThreatStatus(threatId, "confirmed_scam");
-      showToast("Confirmed as scam.");
+      const res = await fetch(`/api/threats/${threatId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "confirmed_scam" }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        blockedEntities?: string[];
+      };
+      if (!res.ok) {
+        showToast(data.error || "Failed to confirm scam.");
+        return;
+      }
+      await refreshWorkspace();
+      const blocked = data.blockedEntities ?? [];
+      showToast(
+        blocked.length > 0
+          ? `Confirmed scam — blocked ${blocked.slice(0, 2).join(", ")} for future scans.`
+          : "Confirmed as scam & saved to Threat Feed history."
+      );
     },
-    [updateThreatStatus, showToast]
+    [refreshWorkspace, showToast]
+  );
+
+  const deleteThreat = useCallback(
+    async (threatId: string) => {
+      try {
+        const res = await fetch(`/api/threats/${threatId}`, {
+          method: "DELETE",
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          showToast(data.error || "Could not delete alert.");
+          return false;
+        }
+        setThreats((prev) => prev.filter((t) => t.id !== threatId));
+        setSelectedThreatId((curr) => (curr === threatId ? null : curr));
+        showToast("Alert deleted permanently.");
+        void refreshWorkspace();
+        return true;
+      } catch {
+        showToast("Network error deleting alert.");
+        return false;
+      }
+    },
+    [refreshWorkspace, showToast]
   );
 
   const createFamilyInvite = useCallback(
@@ -379,6 +545,95 @@ export function UnityVaultProvider({
       showToast("Display name updated.");
       void refreshWorkspace();
       return true;
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const updateProfilePhone = useCallback(
+    async (phone: string) => {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phone.trim() }),
+      });
+      if (!res.ok) {
+        showToast("Could not update phone number.");
+        return false;
+      }
+      showToast("Emergency callback phone number saved.");
+      void refreshWorkspace();
+      return true;
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const enablePushAlerts = useCallback(async () => {
+    if (!vapidPublicKey) {
+      showToast("VAPID public key is not configured.");
+      return false;
+    }
+    const res = await subscribeBrowserToWebPush(vapidPublicKey);
+    await refreshPushState();
+    if (!res.ok) {
+      showToast(res.error || "Could not enable push alerts.");
+      return false;
+    }
+    showToast("Instant OS scam pop-ups enabled on this browser!");
+    return true;
+  }, [refreshPushState, showToast, vapidPublicKey]);
+
+  const disablePushAlerts = useCallback(async () => {
+    await unsubscribeBrowserWebPush();
+    await refreshPushState();
+    showToast("Browser scam pop-ups paused.");
+  }, [refreshPushState, showToast]);
+
+  const sendTestPushPopup = useCallback(async () => {
+    const res = await fetch("/api/push/test", { method: "POST" });
+    const data = (await res.json()) as {
+      error?: string;
+      summary?: { sent: number; subscriptionsCount: number };
+    };
+    if (!res.ok) {
+      showToast(data.error || "Could not send test pop-up.");
+      return;
+    }
+    if ((data.summary?.sent ?? 0) > 0) {
+      showToast("Test OS pop-up sent! Check your screen corner.");
+    } else {
+      showToast("Enable pop-up notifications first, then retry.");
+    }
+  }, [showToast]);
+
+  const triggerEmergencySos = useCallback(
+    async (payload: { incidentType: string; note?: string }) => {
+      try {
+        const res = await fetch("/api/sos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          threatId?: string;
+          pushSummary?: { sent?: number };
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          showToast(data.error || "Could not send SOS alert.");
+          return { ok: false };
+        }
+        await refreshWorkspace();
+        showToast("SOS alert sent to linked family protectors!");
+        return {
+          ok: true,
+          threatId: data.threatId,
+          sentCount: data.pushSummary?.sent ?? 0,
+        };
+      } catch {
+        showToast("Network error sending SOS.");
+        return { ok: false };
+      }
     },
     [refreshWorkspace, showToast]
   );
@@ -553,8 +808,18 @@ export function UnityVaultProvider({
       acknowledgeThreat,
       markThreatSafe,
       confirmThreatScam,
+      deleteThreat,
       createFamilyInvite,
       updateDisplayName,
+      updateProfilePhone,
+      pushSupported,
+      pushPermission,
+      pushSubscribed,
+      pushSchemaPending,
+      enablePushAlerts,
+      disablePushAlerts,
+      sendTestPushPopup,
+      triggerEmergencySos,
       acceptFamilyInvite,
       toggleMySharing,
       declineIncomingInvite,
@@ -592,8 +857,18 @@ export function UnityVaultProvider({
       acknowledgeThreat,
       markThreatSafe,
       confirmThreatScam,
+      deleteThreat,
       createFamilyInvite,
       updateDisplayName,
+      updateProfilePhone,
+      pushSupported,
+      pushPermission,
+      pushSubscribed,
+      pushSchemaPending,
+      enablePushAlerts,
+      disablePushAlerts,
+      sendTestPushPopup,
+      triggerEmergencySos,
       acceptFamilyInvite,
       toggleMySharing,
       declineIncomingInvite,

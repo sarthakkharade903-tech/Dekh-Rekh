@@ -27,55 +27,79 @@ export async function GET() {
 
     const admin = createAdminClient();
 
-    const [profileRes, linkRes, threatRes, whitelistRes, deviceRes] =
-      await Promise.all([
-        supabase
-          .from("profiles")
-          .select("id, full_name, email, preferred_lang")
-          .eq("id", user.id)
-          .maybeSingle(),
-        supabase
-          .from("family_links")
-          .select(
-            "id, requester_id, member_id, invited_email, relation_label, requester_relation, invite_code, requester_shares, member_shares, status, created_at"
-          )
-          .neq("status", "revoked")
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("threat_events")
-          .select(
-            "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
-          )
-          .order("created_at", { ascending: false })
-          .limit(100),
-        supabase
-          .from("trusted_entities")
-          .select(
-            "id, user_id, entity_type, entity_value, label, added_by_name, created_at"
-          )
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("device_tokens")
-          .select(
-            "id, pairing_code, device_label, platform, is_active, last_seen_at, created_at"
-          )
-          .order("created_at", { ascending: false }),
-      ]);
+    type ProfileRow = {
+      id: string;
+      full_name: string;
+      email: string;
+      preferred_lang: string;
+      phone?: string;
+    };
 
-    if (profileRes.error) {
+    const initialProfileRes = await supabase
+      .from("profiles")
+      .select("id, full_name, email, preferred_lang, phone")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    let profileData: ProfileRow | null = initialProfileRes.data as ProfileRow | null;
+    let profileError = initialProfileRes.error;
+
+    if (
+      profileError &&
+      (profileError.code === "42703" || profileError.message.includes("phone"))
+    ) {
+      const fallback = await supabase
+        .from("profiles")
+        .select("id, full_name, email, preferred_lang")
+        .eq("id", user.id)
+        .maybeSingle();
+      profileData = fallback.data ? { ...fallback.data, phone: "" } : null;
+      profileError = fallback.error;
+    }
+
+    const [linkRes, threatRes, whitelistRes, deviceRes] = await Promise.all([
+      supabase
+        .from("family_links")
+        .select(
+          "id, requester_id, member_id, invited_email, relation_label, requester_relation, invite_code, requester_shares, member_shares, status, created_at"
+        )
+        .neq("status", "revoked")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("threat_events")
+        .select(
+          "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("trusted_entities")
+        .select(
+          "id, user_id, entity_type, entity_value, label, added_by_name, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("device_tokens")
+        .select(
+          "id, pairing_code, device_label, platform, is_active, last_seen_at, created_at"
+        )
+        .order("created_at", { ascending: false }),
+    ]);
+
+    if (profileError) {
       const missingTable =
-        profileRes.error.code === "42P01" ||
-        profileRes.error.message.includes("does not exist");
+        profileError.code === "42P01" ||
+        profileError.message.includes("does not exist");
       return NextResponse.json(
         {
-          error: profileRes.error.message,
+          error: profileError.message,
           schemaPending: missingTable,
         },
         { status: missingTable ? 503 : 500 }
       );
     }
 
-    let profile = profileRes.data;
+    let profile = profileData;
     if (!profile) {
       const metaName =
         (user.user_metadata?.full_name as string | undefined)?.trim() ||
@@ -98,7 +122,7 @@ export async function GET() {
       if (upsertErr) {
         return NextResponse.json({ error: upsertErr.message }, { status: 500 });
       }
-      profile = createdProfile;
+      profile = { ...createdProfile, phone: "" };
     }
 
     if (linkRes.error) {
@@ -142,20 +166,39 @@ export async function GET() {
 
     const profileMap = new Map<
       string,
-      { id: string; full_name: string; email: string }
+      { id: string; full_name: string; email: string; phone?: string }
     >();
     profileMap.set(profile.id, {
       id: profile.id,
       full_name: profile.full_name,
       email: profile.email,
+      phone: profile.phone || "",
     });
 
     if (otherProfileIds.size > 0) {
-      const { data: otherProfiles } = await admin
+      const withPhone = await admin
         .from("profiles")
-        .select("id, full_name, email")
+        .select("id, full_name, email, phone")
         .in("id", Array.from(otherProfileIds));
-      for (const p of otherProfiles ?? []) {
+      let list: Array<{
+        id: string;
+        full_name: string;
+        email: string;
+        phone?: string;
+      }> = (withPhone.data ?? []) as Array<{
+        id: string;
+        full_name: string;
+        email: string;
+        phone?: string;
+      }>;
+      if (withPhone.error) {
+        const fallback = await admin
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", Array.from(otherProfileIds));
+        list = (fallback.data ?? []).map((p) => ({ ...p, phone: "" }));
+      }
+      for (const p of list) {
         profileMap.set(p.id, p);
       }
     }
@@ -166,6 +209,7 @@ export async function GET() {
         name: profile.full_name || profile.email,
         relation: "Self",
         email: profile.email,
+        phone: profile.phone || "",
         isSelf: true,
         consentActive: true,
         iShareWithThem: true,
@@ -225,6 +269,7 @@ export async function GET() {
           relation: visibleRelation,
           protectorRelation: row.requester_relation || "Family",
           email: peer?.email || "",
+          phone: peer?.phone || "",
           isSelf: false,
           isRequester,
           consentActive: isRequester ? row.member_shares : row.requester_shares,
@@ -284,6 +329,7 @@ export async function GET() {
         id: profile.id,
         fullName: profile.full_name,
         email: profile.email,
+        phone: profile.phone || "",
         preferredLang: (profile.preferred_lang || "en") as Language,
       },
       members,

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Headset,
   Lock,
+  Phone,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -22,6 +23,7 @@ import { formatRelativeTime, pickText, UI_COPY } from "@/data/translations";
 export function ThreatInspectionDrawer() {
   const {
     threats,
+    members,
     selectedThreatId,
     closeThreatDrawer,
     language,
@@ -36,6 +38,31 @@ export function ThreatInspectionDrawer() {
 
   const threat = threats.find((t) => t.id === selectedThreatId);
   if (!threat) return null;
+
+  const ownerMember = members.find((m) => m.id === threat.memberId);
+  const memberPhone =
+    ownerMember && !ownerMember.isSelf && ownerMember.phone?.trim()
+      ? ownerMember.phone.trim()
+      : null;
+
+  const quickNotes =
+    language === "hi"
+      ? [
+          "क्लिक या भुगतान न करें — मैं कॉल कर रहा हूँ",
+          "जांचा — यह सुरक्षित है, चिंता न करें",
+          "धोखाधड़ी की पुष्टि — नंबर ब्लॉक किया गया",
+        ]
+      : language === "mr"
+        ? [
+            "क्लिक किंवा पैसे देऊ नका — मी आत्ता कॉल करतो",
+            "तपासले — हे सुरक्षित आहे, काळजी करू नका",
+            "फसवणूक निश्चित — नंबर ब्लॉक केला",
+          ]
+        : [
+            "Don't click or pay — calling you now",
+            "Checked — this looks safe",
+            "Confirmed scam — number blocked",
+          ];
 
   return (
     <div
@@ -259,6 +286,18 @@ export function ThreatInspectionDrawer() {
 
         {/* Footer Actions */}
         <div className="space-y-3 border-t border-border-warm bg-canvas px-6 py-4">
+          <div className="flex flex-wrap gap-1.5">
+            {quickNotes.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setFamilyNote(preset)}
+                className="rounded-lg border border-border-warm bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink-secondary hover:border-indigo-brand hover:text-indigo-brand"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
           <input
             type="text"
             value={familyNote}
@@ -267,6 +306,15 @@ export function ThreatInspectionDrawer() {
             className="w-full rounded-xl border border-border-warm bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-indigo-brand focus:outline-none"
           />
           <div className="flex flex-wrap gap-2">
+            {memberPhone && (
+              <a
+                href={`tel:${memberPhone.replace(/\s+/g, "")}`}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+              >
+                <Phone className="h-4 w-4" />
+                <span>Call {ownerMember?.name}</span>
+              </a>
+            )}
             <button
               type="button"
               disabled={busy}

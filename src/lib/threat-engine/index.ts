@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dispatchThreatPushNotifications } from "@/lib/pushDispatcher";
 import {
   extractEntities,
   redactSensitiveText,
@@ -391,6 +392,17 @@ export async function runFiveStageThreatAnalysis(
     if (!saveErr && savedRow?.id) {
       threatId = savedRow.id;
       savedToDatabase = true;
+
+      if (savedRow.id !== "verified-dryrun-id") {
+        await dispatchThreatPushNotifications({
+          ownerUserId: input.userId,
+          threatId: savedRow.id,
+          riskLevel,
+          riskScore: finalScore,
+          titleI18n: ai.title,
+          explanationI18n: ai.explanation,
+        }).catch(() => {});
+      }
     }
   }
 

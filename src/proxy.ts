@@ -6,8 +6,8 @@ const PUBLIC_PATHS = ["/login", "/signup"];
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // API routes handle their own auth checks directly; avoid double auth roundtrips
-  if (pathname.startsWith("/api/")) {
+  // API routes and Service Worker handle their own delivery cleanly
+  if (pathname.startsWith("/api/") || pathname === "/sw.js") {
     return NextResponse.next();
   }
 
@@ -71,6 +71,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|webmanifest)$).*)",
   ],
 };

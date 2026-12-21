@@ -26,6 +26,7 @@ export interface UserProfile {
   id: string;
   fullName: string;
   email: string;
+  phone?: string;
   preferredLang: Language;
 }
 
@@ -36,6 +37,7 @@ export interface FamilyMember {
   relation: string; // label shown to current viewer
   protectorRelation?: string; // how requester appears to protected member
   email: string;
+  phone?: string;
   isSelf: boolean;
   isRequester?: boolean;
   consentActive: boolean; // whether THIS member shares their alerts WITH viewer

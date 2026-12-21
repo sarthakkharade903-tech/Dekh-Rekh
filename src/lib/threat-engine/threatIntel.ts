@@ -302,6 +302,69 @@ async function lookupScamNumbers(
   };
 }
 
+async function lookupConfirmedFamilyScams(
+  supabase: SupabaseClient,
+  entities: ExtractedEntities,
+  extraUrls: string[]
+): Promise<string[]> {
+  const checkDomains = new Set<string>(
+    entities.domains.map((d) => d.toLowerCase())
+  );
+  for (const u of extraUrls) {
+    try {
+      checkDomains.add(new URL(u).hostname.toLowerCase());
+    } catch {
+      // ignore malformed URL
+    }
+  }
+  const checkUpis = new Set<string>(
+    entities.upiLinks
+      .map((u) => u.pa?.toLowerCase())
+      .filter((v): v is string => Boolean(v))
+  );
+
+  if (checkDomains.size === 0 && checkUpis.size === 0) {
+    return [];
+  }
+
+  try {
+    const query = supabase
+      .from("threat_events")
+      .select("indicators")
+      .eq("status", "confirmed_scam")
+      .limit(100);
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    const matched = new Set<string>();
+    for (const row of data) {
+      const ind = (row.indicators || {}) as {
+        upiAddress?: string;
+        urls?: string[];
+      };
+      if (ind.upiAddress && checkUpis.has(ind.upiAddress.toLowerCase())) {
+        matched.add(ind.upiAddress);
+      }
+      for (const u of ind.urls ?? []) {
+        try {
+          const host = new URL(u).hostname.toLowerCase();
+          if (checkDomains.has(host)) {
+            matched.add(host);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return Array.from(matched);
+  } catch {
+    return [];
+  }
+}
+
 export async function runThreatIntelStage(
   supabase: SupabaseClient,
   entities: ExtractedEntities
@@ -329,7 +392,7 @@ export async function runThreatIntelStage(
     )
   ).slice(0, 6);
 
-  const [scamNumberMatch, safeBrowsingHits] = await Promise.all([
+  const [scamNumberMatch, safeBrowsingHits, confirmedMatches] = await Promise.all([
     lookupScamNumbers(supabase, entities),
     (async () => {
       if (!safeBrowsingKey || uniqueCheckUrls.length === 0) {
@@ -342,6 +405,7 @@ export async function runThreatIntelStage(
         return new Map<string, string>();
       }
     })(),
+    lookupConfirmedFamilyScams(supabase, entities, uniqueCheckUrls),
   ]);
 
   if (webRiskKey && uniqueCheckUrls.length > 0) {
@@ -452,6 +516,16 @@ export async function runThreatIntelStage(
       en: `Caller ${scamNumberMatch.phoneNumber} matched fraud directory (${scamNumberMatch.category}, ${scamNumberMatch.reportCount} reports)`,
       hi: `कॉलर ${scamNumberMatch.phoneNumber} धोखाधड़ी सूची में दर्ज है (${scamNumberMatch.reportCount} रिपोर्ट)`,
       mr: `कॉलर ${scamNumberMatch.phoneNumber} फसवणूक यादीत आढळला (${scamNumberMatch.reportCount} तक्रारी)`,
+    });
+  }
+
+  if (confirmedMatches.length > 0) {
+    intelScore += 60;
+    hardFloor = Math.max(hardFloor, 88);
+    signals.push({
+      en: `Previously marked Confirmed Scam by your family (${confirmedMatches.join(", ")})`,
+      hi: `आपके परिवार द्वारा पहले ही पुष्ट धोखाधड़ी के रूप में चिह्नित (${confirmedMatches.join(", ")})`,
+      mr: `तुमच्या कुटुंबाने आधीच निश्चित फसवणूक म्हणून नोंदवलेले (${confirmedMatches.join(", ")})`,
     });
   }
 

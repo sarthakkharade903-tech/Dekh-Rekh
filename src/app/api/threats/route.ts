@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { TEST_ALERT_TEMPLATE } from "@/data/mockThreats";
+import { dispatchThreatPushNotifications } from "@/lib/pushDispatcher";
 import { createClient } from "@/lib/supabase/server";
 import type { ThreatEvent } from "@/types/unityvault";
 
@@ -54,6 +55,17 @@ export async function POST(request: Request) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (data?.id) {
+      await dispatchThreatPushNotifications({
+        ownerUserId: user.id,
+        threatId: data.id,
+        riskLevel: payload.risk_level,
+        riskScore: payload.risk_score,
+        titleI18n: payload.title_i18n,
+        explanationI18n: payload.explanation_i18n,
+      }).catch(() => {});
     }
 
     return NextResponse.json({ threat: data }, { status: 201 });

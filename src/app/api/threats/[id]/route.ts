@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import {
+  extractEntities,
+  normalizePhoneDigits,
+} from "@/lib/threat-engine/extractors";
 import type { ThreatStatus } from "@/types/unityvault";
 
 export async function PATCH(
@@ -25,7 +30,7 @@ export async function PATCH(
 
     const { data: existing, error: fetchErr } = await supabase
       .from("threat_events")
-      .select("id, user_id, title_i18n, indicators")
+      .select("id, user_id, title_i18n, indicators, flagged_snippet")
       .eq("id", id)
       .maybeSingle();
 
@@ -115,7 +120,137 @@ export async function PATCH(
       }
     }
 
-    return NextResponse.json({ ok: true });
+    const blockedEntities: string[] = [];
+
+    // If confirmed scam, add/increment any phone numbers in scam_numbers blocklist
+    // and collect blocked URLs / UPI handles for immediate toast transparency.
+    if (body.status === "confirmed_scam") {
+      const indicators = (existing.indicators || {}) as {
+        phoneNumber?: string;
+        urls?: string[];
+        upiAddress?: string;
+      };
+
+      const extracted = extractEntities(
+        existing.flagged_snippet || "",
+        indicators.phoneNumber
+      );
+
+      const candidatePhones = new Set<string>();
+      if (indicators.phoneNumber) {
+        candidatePhones.add(indicators.phoneNumber);
+      }
+      for (const p of extracted.phoneNumbers) {
+        candidatePhones.add(p);
+      }
+
+      const titleEn =
+        ((existing.title_i18n as { en?: string } | null)?.en ||
+          "Confirmed Scam Caller") ??
+        "Confirmed Scam Caller";
+
+      const admin = createAdminClient();
+      const processedFormatted = new Set<string>();
+
+      for (const rawPhone of candidatePhones) {
+        const norm = normalizePhoneDigits(rawPhone);
+        const canonicalPhone = norm.formatted91 || rawPhone.trim();
+        if (!canonicalPhone || processedFormatted.has(canonicalPhone)) {
+          continue;
+        }
+        processedFormatted.add(canonicalPhone);
+
+        const { data: existingScam } = await admin
+          .from("scam_numbers")
+          .select("id, report_count")
+          .eq("phone_number", canonicalPhone)
+          .maybeSingle();
+
+        if (existingScam) {
+          await admin
+            .from("scam_numbers")
+            .update({
+              report_count: (existingScam.report_count ?? 1) + 1,
+              is_verified_scam: true,
+            })
+            .eq("id", existingScam.id);
+        } else {
+          await admin.from("scam_numbers").insert({
+            phone_number: canonicalPhone,
+            category: titleEn,
+            series_type: norm.series,
+            risk_level: "high",
+            report_count: 1,
+            notes: "Confirmed via Family Shield investigation.",
+            is_verified_scam: true,
+          });
+        }
+        blockedEntities.push(canonicalPhone);
+      }
+
+      if (indicators.upiAddress) {
+        blockedEntities.push(indicators.upiAddress);
+      }
+      for (const urlStr of indicators.urls ?? []) {
+        try {
+          blockedEntities.push(new URL(urlStr).hostname);
+        } catch {
+          blockedEntities.push(urlStr);
+        }
+      }
+    }
+
+    return NextResponse.json({ ok: true, blockedEntities });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Server error" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Check permission via RLS select (owner or linked active protector with consent)
+    const { data: existing, error: fetchErr } = await supabase
+      .from("threat_events")
+      .select("id, user_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      return NextResponse.json(
+        { error: fetchErr?.message || "Alert not found" },
+        { status: 404 }
+      );
+    }
+
+    // Perform permanent delete cleanly via admin client after RLS ownership/protector verification
+    const admin = createAdminClient();
+    const { error: delErr } = await admin
+      .from("threat_events")
+      .delete()
+      .eq("id", id);
+
+    if (delErr) {
+      return NextResponse.json({ error: delErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, deletedId: id });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Server error" },

@@ -16,6 +16,7 @@ export async function PATCH(request: Request) {
     const body = (await request.json()) as {
       preferredLang?: string;
       fullName?: string;
+      phone?: string;
     };
 
     const updates: Record<string, string> = {
@@ -33,10 +34,25 @@ export async function PATCH(request: Request) {
       updates.full_name = body.fullName.trim();
     }
 
-    const { error } = await supabase
+    if (typeof body.phone === "string") {
+      updates.phone = body.phone.trim();
+    }
+
+    let { error } = await supabase
       .from("profiles")
       .update(updates)
       .eq("id", user.id);
+
+    // Gracefully handle pre-migration 004 if profiles.phone column doesn't exist yet
+    if (error && error.message.includes("phone") && "phone" in updates) {
+      const rest = { ...updates };
+      delete rest.phone;
+      const retry = await supabase
+        .from("profiles")
+        .update(rest)
+        .eq("id", user.id);
+      error = retry.error;
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

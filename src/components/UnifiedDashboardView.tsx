@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
+  Bell,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
   Database,
   Lock,
   RefreshCw,
@@ -11,8 +15,10 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { LiveThreatScanner } from "@/components/LiveThreatScanner";
 import { RiskBadge, SourceIcon, StatusPill } from "@/components/RiskBadge";
@@ -26,6 +32,42 @@ import {
 } from "@/data/translations";
 import type { ThreatSource } from "@/types/unityvault";
 
+function getLocalDateKey(dateInput: Date | string): string {
+  const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split("-").map((n) => Number.parseInt(n, 10));
+  if (!y || !m || !d) return dateKey;
+  return getLocalDateKey(new Date(y, m - 1, d + deltaDays));
+}
+
+function formatCalendarBadge(
+  dateKey: string,
+  todayKey: string,
+  yesterdayKey: string
+): string {
+  const [y, m, d] = dateKey.split("-").map((n) => Number.parseInt(n, 10));
+  if (!y || !m || !d) return dateKey;
+  const formatted = new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  if (dateKey === todayKey) return `Today • ${formatted}`;
+  if (dateKey === yesterdayKey) return `Yesterday • ${formatted}`;
+  return formatted;
+}
+
+const subscribeNoop = () => () => {};
+const getTodaySnapshot = () => getLocalDateKey(new Date());
+const getServerTodaySnapshot = () => "";
+
 export function UnifiedDashboardView() {
   const {
     loading,
@@ -37,13 +79,29 @@ export function UnifiedDashboardView() {
     setSelectedMemberId,
     threats,
     openThreatDrawer,
+    deleteThreat,
     refreshWorkspace,
+    pushSupported,
+    pushSubscribed,
+    pushSchemaPending,
+    enablePushAlerts,
   } = useUnityVault();
+
+  const todayKey = useSyncExternalStore(
+    subscribeNoop,
+    getTodaySnapshot,
+    getServerTodaySnapshot
+  );
+  const yesterdayKey = todayKey ? shiftDateKey(todayKey, -1) : "";
 
   const [sourceFilter, setSourceFilter] = useState<"all" | ThreatSource>("all");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [pushBannerDismissed, setPushBannerDismissed] = useState(false);
 
   // Accounts THIS user can view/monitor (Self + anyone sharing alerts with user)
   const monitoredMembers = members.filter(
@@ -68,6 +126,9 @@ export function UnifiedDashboardView() {
   const visibleThreats = memberFilteredThreats.filter((item) => {
     if (sourceFilter !== "all" && item.source !== sourceFilter) return false;
     if (onlyOpen && item.status !== "open") return false;
+    if (selectedDate && getLocalDateKey(item.createdAt) !== selectedDate) {
+      return false;
+    }
     if (query.trim()) {
       const q = query.toLowerCase();
       return (
@@ -270,6 +331,59 @@ export function UnifiedDashboardView() {
         <LiveThreatScanner onClose={() => setScannerOpen(false)} />
       )}
 
+      {/* One-Click Web Push Opt-In Banner (shown only while unsubscribed) */}
+      {profile &&
+        !pushBannerDismissed &&
+        (pushSchemaPending || (pushSupported && !pushSubscribed)) && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-saffron-brand/40 bg-saffron-tint/60 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2.5 text-amber-950">
+              <Bell className="h-4 w-4 shrink-0 text-saffron-brand" />
+              <span>
+                {pushSchemaPending ? (
+                  <>
+                    <strong>Phase 4 DB Setup Needed:</strong> Run{" "}
+                    <code className="rounded bg-white/70 px-1 py-0.5 font-mono">
+                      supabase/migrations/004_phase4_push_and_sos.sql
+                    </code>{" "}
+                    in Supabase SQL Editor to enable push pop-ups & live sync.
+                  </>
+                ) : (
+                  <>
+                    <strong>Turn on OS Scam Pop-Ups:</strong> Get instant
+                    desktop/phone alerts when Medium–Critical threats or SOS
+                    happen—even with this tab minimized.
+                  </>
+                )}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!pushSchemaPending && (
+                <button
+                  type="button"
+                  disabled={enablingPush}
+                  onClick={async () => {
+                    setEnablingPush(true);
+                    await enablePushAlerts();
+                    setEnablingPush(false);
+                  }}
+                  className="rounded-xl bg-indigo-brand px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-soft disabled:opacity-60"
+                >
+                  {enablingPush ? "Enabling..." : "Enable Scam Pop-Ups"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPushBannerDismissed(true)}
+                aria-label="Dismiss"
+                className="rounded-lg p-1 text-amber-900 hover:bg-white/60"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </section>
+        )}
+
       {/* Four Protection Tools */}
       <section className="space-y-3">
         <h2 className="text-lg font-extrabold text-indigo-brand sm:text-xl">
@@ -322,8 +436,12 @@ export function UnifiedDashboardView() {
       {/* Unified Threat Alerts Timeline */}
       <section className="space-y-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <h2 className="text-lg font-extrabold text-indigo-brand sm:text-xl">
-            {pickText(UI_COPY.feedHeading, language)}
+          <h2 className="flex items-center gap-2.5 text-lg font-extrabold text-indigo-brand sm:text-xl">
+            <span>{pickText(UI_COPY.feedHeading, language)}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+              Live
+            </span>
           </h2>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -369,6 +487,96 @@ export function UnifiedDashboardView() {
               {pickText(UI_COPY.openOnlyFilter, language)}
             </button>
           </div>
+        </div>
+
+        {/* Cool Day-Wise Calendar Filter Bar (All dates or shift prev/next/any date) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-warm bg-surface px-4 py-2.5 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDate("")}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+                selectedDate === ""
+                  ? "bg-indigo-brand text-white"
+                  : "border border-border-warm bg-canvas text-ink-secondary hover:text-ink"
+              }`}
+            >
+              All Dates ({memberFilteredThreats.length})
+            </button>
+
+            <div className="inline-flex items-center rounded-xl border border-border-warm bg-canvas p-0.5">
+              <button
+                type="button"
+                aria-label="Previous day"
+                onClick={() =>
+                  setSelectedDate((curr) =>
+                    shiftDateKey(curr || todayKey, -1)
+                  )
+                }
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface hover:text-indigo-brand"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <label className="relative inline-flex cursor-pointer items-center gap-2 px-2.5 py-1 text-xs font-bold text-indigo-brand hover:text-saffron-brand">
+                <Calendar className="h-3.5 w-3.5 text-saffron-brand" />
+                <span>
+                  {selectedDate
+                    ? formatCalendarBadge(selectedDate, todayKey, yesterdayKey)
+                    : todayKey
+                      ? `Jump to Date (${formatCalendarBadge(todayKey, todayKey, yesterdayKey)})`
+                      : "Jump to Date"}
+                </span>
+                <input
+                  type="date"
+                  value={selectedDate || todayKey}
+                  onClick={(e) => {
+                    if ("showPicker" in e.currentTarget) {
+                      try {
+                        e.currentTarget.showPicker();
+                      } catch {
+                        // Fallback to default browser date input behavior
+                      }
+                    }
+                  }}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  aria-label="Choose calendar date"
+                />
+              </label>
+
+              <button
+                type="button"
+                aria-label="Next day"
+                onClick={() =>
+                  setSelectedDate((curr) =>
+                    shiftDateKey(curr || todayKey, 1)
+                  )
+                }
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface hover:text-indigo-brand"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {todayKey && selectedDate !== todayKey && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate(todayKey)}
+                className="rounded-xl border border-saffron-brand/40 bg-saffron-tint/60 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-saffron-tint"
+              >
+                Today
+              </button>
+            )}
+          </div>
+
+          <span className="text-xs font-semibold text-ink-muted">
+            Showing {visibleThreats.length}{" "}
+            {visibleThreats.length === 1 ? "alert" : "alerts"}
+            {selectedDate
+              ? ` on ${formatCalendarBadge(selectedDate, todayKey, yesterdayKey)}`
+              : ""}
+          </span>
         </div>
 
         {loading ? (
@@ -427,10 +635,29 @@ export function UnifiedDashboardView() {
                     {pickText(UI_COPY.signalsCountSuffix, language)} •{" "}
                     {pickText(item.scamCategory, language)}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-brand">
-                    <span>{pickText(UI_COPY.inspectAction, language)}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={deletingId === item.id}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        setDeletingId(item.id);
+                        await deleteThreat(item.id);
+                        setDeletingId(null);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50/80 px-2.5 py-1 text-xs font-bold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-55"
+                      title="Delete alert permanently"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>
+                        {deletingId === item.id ? "Deleting..." : "Delete"}
+                      </span>
+                    </button>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-brand">
+                      <span>{pickText(UI_COPY.inspectAction, language)}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
                 </div>
               </article>
             ))}
