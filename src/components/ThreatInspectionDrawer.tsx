@@ -1,0 +1,310 @@
+"use client";
+
+import { useState } from "react";
+import {
+  CheckCircle2,
+  Headset,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from "lucide-react";
+import {
+  getRiskBarClass,
+  RiskBadge,
+  SourceIcon,
+  StatusPill,
+} from "@/components/RiskBadge";
+import { useUnityVault } from "@/components/UnityVaultProvider";
+import { pickText, UI_COPY } from "@/data/translations";
+
+export function ThreatInspectionDrawer() {
+  const {
+    threats,
+    selectedThreatId,
+    closeThreatDrawer,
+    language,
+    openHelpline,
+    acknowledgeThreat,
+    markThreatSafe,
+    confirmThreatScam,
+  } = useUnityVault();
+
+  const [familyNote, setFamilyNote] = useState("");
+
+  const threat = threats.find((t) => t.id === selectedThreatId);
+  if (!threat) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-indigo-brand/40 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label={pickText(threat.title, language)}
+    >
+      <div className="flex h-full w-full max-w-xl flex-col bg-surface shadow-2xl">
+        {/* Drawer Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-border-warm bg-canvas px-6 py-5">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-brand text-white">
+                <SourceIcon source={threat.source} className="h-4 w-4" />
+              </span>
+              <RiskBadge level={threat.riskLevel} score={threat.riskScore} />
+              <StatusPill status={threat.status} />
+            </div>
+            <h2 className="text-xl font-bold text-ink">
+              {pickText(threat.title, language)}
+            </h2>
+            <p className="text-xs font-medium text-ink-secondary">
+              {pickText(UI_COPY.forMemberPrefix, language)}{" "}
+              <strong className="text-ink">{threat.memberName}</strong> •{" "}
+              {pickText(threat.scamCategory, language)} •{" "}
+              {pickText(threat.detectedAtLabel, language)}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={closeThreatDrawer}
+            aria-label={pickText(UI_COPY.closeLabel, language)}
+            className="rounded-xl border border-border-warm bg-surface p-2 text-ink-secondary transition-colors hover:bg-subtle hover:text-ink"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Drawer Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {/* Risk Score Bar */}
+          <div className="rounded-2xl border border-border-warm bg-canvas p-4">
+            <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-secondary">
+              <span>{pickText(UI_COPY.drawerRiskScore, language)}</span>
+              <span className="font-mono text-sm text-ink">
+                {threat.riskScore} / 100
+              </span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-subtle">
+              <div
+                className={`h-full rounded-full transition-all ${getRiskBarClass(
+                  threat.riskLevel
+                )}`}
+                style={{ width: `${threat.riskScore}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-ink-secondary">
+              {pickText(UI_COPY.drawerScoreNote, language)}
+            </p>
+          </div>
+
+          {/* Privacy Guarantee */}
+          <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-tint/70 p-4">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-brand" />
+            <div className="text-xs leading-relaxed text-indigo-brand">
+              <span className="font-bold">
+                {pickText(UI_COPY.drawerPrivacyTitle, language)}
+              </span>{" "}
+              {pickText(UI_COPY.drawerPrivacyDesc, language)}
+            </div>
+          </div>
+
+          {/* Explanation + Single Contextual Safety Bot Link */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
+                {pickText(UI_COPY.drawerSummaryHeading, language)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  closeThreatDrawer();
+                  openHelpline({
+                    threatTitle: pickText(threat.title, language),
+                    threatSnippet: threat.flaggedSnippet,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-brand hover:text-saffron-brand"
+              >
+                <Headset className="h-3.5 w-3.5 text-saffron-brand" />
+                <span>{pickText(UI_COPY.drawerAskBotBtn, language)}</span>
+              </button>
+            </div>
+            <p className="rounded-2xl border border-border-warm bg-surface p-4 text-base leading-relaxed text-ink">
+              {pickText(threat.explanation, language)}
+            </p>
+          </section>
+
+          {/* Flagged Snippet */}
+          <section className="space-y-2">
+            <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
+              {pickText(UI_COPY.drawerSnippetHeading, language)}
+            </h3>
+            <div className="rounded-2xl border border-border-warm bg-subtle p-4 font-mono text-xs leading-relaxed text-ink">
+              {threat.flaggedSnippet}
+            </div>
+          </section>
+
+          {/* Rule Signals */}
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
+              {pickText(UI_COPY.drawerReasonsHeading, language)}
+            </h3>
+            <ul className="space-y-2">
+              {threat.ruleSignals.map((signal, idx) => (
+                <li
+                  key={idx}
+                  className="flex items-start gap-2.5 rounded-xl border border-border-warm bg-canvas px-3.5 py-2.5 text-sm text-ink"
+                >
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-saffron-brand" />
+                  <span>{pickText(signal, language)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {/* Technical Indicators */}
+          <section className="space-y-2">
+            <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
+              {pickText(UI_COPY.drawerIndicatorsHeading, language)}
+            </h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {threat.indicators.senderLabel && (
+                <div className="rounded-xl border border-border-warm bg-canvas p-3">
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">
+                    {pickText(UI_COPY.indicatorSender, language)}
+                  </div>
+                  <div className="mt-1 truncate font-mono text-xs font-semibold text-ink">
+                    {threat.indicators.senderLabel}
+                  </div>
+                </div>
+              )}
+              {threat.indicators.phoneNumber && (
+                <div className="rounded-xl border border-border-warm bg-canvas p-3">
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">
+                    {pickText(UI_COPY.indicatorPhone, language)}
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-semibold text-ink">
+                    {threat.indicators.phoneNumber}
+                  </div>
+                </div>
+              )}
+              {threat.indicators.upiAddress && (
+                <div className="rounded-xl border border-border-warm bg-canvas p-3">
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">
+                    {pickText(UI_COPY.indicatorUpiVpa, language)}
+                  </div>
+                  <div className="mt-1 truncate font-mono text-xs font-semibold text-ink">
+                    {threat.indicators.upiAddress}
+                  </div>
+                </div>
+              )}
+              {threat.indicators.upiAmount && (
+                <div className="rounded-xl border border-border-warm bg-canvas p-3">
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">
+                    {pickText(UI_COPY.indicatorUpiAmount, language)}
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-semibold text-red-700">
+                    {threat.indicators.upiAmount}
+                  </div>
+                </div>
+              )}
+              {threat.indicators.urls?.map((url) => (
+                <div
+                  key={url}
+                  className="rounded-xl border border-border-warm bg-canvas p-3 sm:col-span-2"
+                >
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">
+                    {pickText(UI_COPY.indicatorUrl, language)}
+                  </div>
+                  <div className="mt-1 break-all font-mono text-xs font-semibold text-red-700">
+                    {url}
+                  </div>
+                </div>
+              ))}
+              {threat.indicators.attachmentName && (
+                <div className="rounded-xl border border-border-warm bg-canvas p-3 sm:col-span-2">
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">
+                    {pickText(UI_COPY.indicatorAttachment, language)}
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-semibold text-ink">
+                    {threat.indicators.attachmentName}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Safe Next Steps */}
+          <section className="space-y-2">
+            <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
+              {pickText(UI_COPY.drawerNextStepsHeading, language)}
+            </h3>
+            <div className="space-y-2">
+              {threat.recommendedActions.map((act, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-sm text-emerald-950"
+                >
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                  <span>{pickText(act, language)}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {threat.familyNote && (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-tint p-4 text-sm text-indigo-brand">
+              <div className="text-xs font-bold uppercase tracking-wider">
+                {pickText(UI_COPY.drawerFamilyNoteHeading, language)}
+              </div>
+              <p className="mt-1">{threat.familyNote}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="space-y-3 border-t border-border-warm bg-canvas px-6 py-4">
+          <input
+            type="text"
+            value={familyNote}
+            onChange={(e) => setFamilyNote(e.target.value)}
+            placeholder={pickText(UI_COPY.drawerNotePlaceholder, language)}
+            className="w-full rounded-xl border border-border-warm bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-indigo-brand focus:outline-none"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                acknowledgeThreat(
+                  threat.id,
+                  familyNote.trim() || undefined
+                );
+                setFamilyNote("");
+              }}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-brand px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-indigo-soft"
+            >
+              <UserCheck className="h-4 w-4" />
+              <span>{pickText(UI_COPY.drawerAcknowledgeBtn, language)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => markThreatSafe(threat.id)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>{pickText(UI_COPY.drawerMarkSafeBtn, language)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => confirmThreatScam(threat.id)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-100"
+            >
+              {pickText(UI_COPY.drawerConfirmScamBtn, language)}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,111 @@
+"use client";
+
+import {
+  Mail,
+  MessageSquareWarning,
+  PhoneCall,
+  QrCode,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { useUnityVault } from "@/components/UnityVaultProvider";
+import { pickText, RISK_LABELS, STATUS_LABELS } from "@/data/translations";
+import type { RiskLevel, ThreatSource, ThreatStatus } from "@/types/unityvault";
+
+const RISK_STYLES: Record<RiskLevel, { badgeClass: string; barClass: string }> =
+  {
+    low: {
+      badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+      barClass: "bg-amber-500",
+    },
+    medium: {
+      badgeClass: "border-amber-300 bg-saffron-tint text-amber-900",
+      barClass: "bg-saffron-brand",
+    },
+    high: {
+      badgeClass: "border-orange-300 bg-orange-50 text-orange-800",
+      barClass: "bg-orange-600",
+    },
+    critical: {
+      badgeClass: "border-red-300 bg-red-50 text-red-800",
+      barClass: "bg-red-600",
+    },
+  };
+
+export function RiskBadge({
+  level,
+  score,
+}: {
+  level: RiskLevel;
+  score?: number;
+}) {
+  const { language } = useUnityVault();
+  const style = RISK_STYLES[level];
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${style.badgeClass}`}
+    >
+      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+      <span>{pickText(RISK_LABELS[level], language)}</span>
+      {typeof score === "number" && (
+        <span className="font-mono opacity-80">• {score}/100</span>
+      )}
+    </span>
+  );
+}
+
+export function StatusPill({ status }: { status: ThreatStatus }) {
+  const { language } = useUnityVault();
+  const label = pickText(STATUS_LABELS[status], language);
+
+  switch (status) {
+    case "marked_safe":
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          {label}
+        </span>
+      );
+    case "family_acknowledged":
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-tint px-2.5 py-1 text-xs font-semibold text-indigo-brand">
+          {label}
+        </span>
+      );
+    case "confirmed_scam":
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800">
+          {label}
+        </span>
+      );
+    default:
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-saffron-brand/40 bg-saffron-tint px-2.5 py-1 text-xs font-semibold text-amber-900">
+          {label}
+        </span>
+      );
+  }
+}
+
+export function SourceIcon({
+  source,
+  className = "h-5 w-5",
+}: {
+  source: ThreatSource;
+  className?: string;
+}) {
+  switch (source) {
+    case "message":
+      return <MessageSquareWarning className={className} aria-hidden="true" />;
+    case "call":
+      return <PhoneCall className={className} aria-hidden="true" />;
+    case "email":
+      return <Mail className={className} aria-hidden="true" />;
+    case "qr":
+      return <QrCode className={className} aria-hidden="true" />;
+  }
+}
+
+export function getRiskBarClass(level: RiskLevel): string {
+  return RISK_STYLES[level].barClass;
+}
