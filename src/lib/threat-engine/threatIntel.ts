@@ -1,12 +1,272 @@
-import { lookup } from "node:dns/promises";
+import { lookup, resolveMx } from "node:dns/promises";
 import net from "node:net";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { analyzePhoneFormatAndSeries } from "@/lib/phoneSeries";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type {
+  EmailDomainIntelSummary,
   ExtractedEntities,
+  PhoneIntelSummary,
   ThreatIntelResult,
+  ThreatSource,
   UrlIntelCheck,
 } from "@/lib/threat-engine/types";
 import type { LocalizedText, ScamNumberRecord } from "@/types/unityvault";
+
+const KNOWN_MAJOR_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.co.in",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "icloud.com",
+  "rediffmail.com",
+]);
+
+async function readIntelCache<T>(cacheKey: string): Promise<T | null> {
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("intel_cache")
+      .select("payload")
+      .eq("cache_key", cacheKey)
+      .maybeSingle();
+    if (error || !data?.payload) return null;
+    return data.payload as T;
+  } catch {
+    return null;
+  }
+}
+
+async function writeIntelCache(
+  cacheKey: string,
+  entityType: "phone" | "email_domain",
+  provider: string,
+  payload: unknown
+): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    await admin.from("intel_cache").upsert(
+      {
+        cache_key: cacheKey,
+        entity_type: entityType,
+        provider,
+        payload,
+      },
+      { onConflict: "cache_key" }
+    );
+  } catch {
+    // Migration 006 may not be applied yet; fail safely without breaking scan
+  }
+}
+
+async function lookupAbstractPhoneIntel(
+  rawPhone: string
+): Promise<PhoneIntelSummary | null> {
+  const series = analyzePhoneFormatAndSeries(rawPhone);
+  if (
+    !series.e164Candidate ||
+    series.kind === "1600-financial" ||
+    series.kind === "140-promo" ||
+    series.kind === "1930-helpline"
+  ) {
+    return null;
+  }
+
+  const cacheKey = `phone:${series.e164Candidate}`;
+  const cached = await readIntelCache<PhoneIntelSummary>(cacheKey);
+  if (cached) {
+    return { ...cached, fromCache: true };
+  }
+
+  const apiKey = process.env.ABSTRACT_PHONE_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const digitsParam = series.e164Candidate.replace(/\+/g, "");
+  let parsed: PhoneIntelSummary | null = null;
+
+  try {
+    let res = await fetch(
+      `https://phoneintelligence.abstractapi.com/v1/?api_key=${encodeURIComponent(
+        apiKey
+      )}&phone=${encodeURIComponent(digitsParam)}`,
+      { signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS) }
+    );
+
+    if (res.status === 404 || res.status === 400) {
+      res = await fetch(
+        `https://phonevalidation.abstractapi.com/v1/?api_key=${encodeURIComponent(
+          apiKey
+        )}&phone=${encodeURIComponent(digitsParam)}`,
+        { signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS) }
+      );
+    }
+
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      valid?: boolean;
+      type?: string;
+      carrier?: string;
+      country?: { name?: string };
+      phone_validation?: { is_valid?: boolean; line_status?: string };
+      phone_line_type?: string;
+      phone_carrier?: { name?: string };
+      phone_location?: { country_name?: string; region?: string };
+      phone_risk?: { risk_level?: string };
+    };
+
+    const valid =
+      typeof data.phone_validation?.is_valid === "boolean"
+        ? data.phone_validation.is_valid
+        : typeof data.valid === "boolean"
+          ? data.valid
+          : undefined;
+    const lineType =
+      data.phone_line_type?.trim() || data.type?.trim() || undefined;
+    const carrier =
+      data.phone_carrier?.name?.trim() || data.carrier?.trim() || undefined;
+    const location =
+      [data.phone_location?.region, data.phone_location?.country_name]
+        .filter(Boolean)
+        .join(", ") ||
+      data.country?.name ||
+      undefined;
+    const riskLevel = data.phone_risk?.risk_level?.trim() || undefined;
+
+    parsed = {
+      phoneNumber: series.e164Candidate,
+      valid,
+      lineType,
+      carrier,
+      location,
+      riskLevel,
+      fromCache: false,
+      provider: "abstract-phone-intel",
+    };
+  } catch {
+    return null;
+  }
+
+  if (parsed) {
+    await writeIntelCache(cacheKey, "phone", parsed.provider, parsed);
+  }
+  return parsed;
+}
+
+async function resolveDomainHasMx(domain: string): Promise<boolean> {
+  if (KNOWN_MAJOR_EMAIL_DOMAINS.has(domain)) return true;
+
+  const checkHostMx = async (host: string): Promise<boolean> => {
+    try {
+      const mxList = await Promise.race([
+        resolveMx(host),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800)),
+      ]);
+      return Array.isArray(mxList) && mxList.length > 0;
+    } catch {
+      return false;
+    }
+  };
+
+  if (await checkHostMx(domain)) return true;
+
+  // Subdomains (e.g. bounce.google.com, mail.accounts.google.com) often rely on root apex MX
+  const parts = domain.split(".");
+  if (parts.length >= 3) {
+    const parentDomain = parts.slice(-2).join(".");
+    if (await checkHostMx(parentDomain)) return true;
+  }
+  return false;
+}
+
+async function lookupEmailDomainIntel(
+  senderLabel?: string,
+  allowExternalEmailIntel?: boolean,
+  emailAuthHeader?: string
+): Promise<EmailDomainIntelSummary | null> {
+  if (!senderLabel) return null;
+  const emailMatch = senderLabel.match(/[\w.+-]+@([a-z0-9.-]+\.[a-z]{2,})/i);
+  if (!emailMatch) return null;
+
+  const emailAddress = emailMatch[0].toLowerCase();
+  const domain = emailMatch[1].toLowerCase();
+
+  // If Gmail cryptographically verified DKIM + SPF/DMARC, treat mail server authentication as valid
+  const authVerifiedByGmail = Boolean(
+    emailAuthHeader &&
+      /\bdkim=pass\b/i.test(emailAuthHeader) &&
+      /\b(spf|dmarc)=pass\b/i.test(emailAuthHeader)
+  );
+
+  const cacheKey = `email_domain:${domain}`;
+  const cached = await readIntelCache<EmailDomainIntelSummary>(cacheKey);
+  if (cached) {
+    return {
+      ...cached,
+      emailAddress,
+      hasMxRecords: authVerifiedByGmail ? true : cached.hasMxRecords,
+      fromCache: true,
+    };
+  }
+
+  const hasMxRecords = authVerifiedByGmail
+    ? true
+    : await resolveDomainHasMx(domain);
+
+  const summary: EmailDomainIntelSummary = {
+    emailAddress,
+    domain,
+    hasMxRecords,
+    isFreeEmail: KNOWN_MAJOR_EMAIL_DOMAINS.has(domain),
+    fromCache: false,
+    provider: authVerifiedByGmail ? "gmail-dkim-spf-pass" : "dns-mx",
+  };
+
+  // Preserve 100-request Abstract Email Intelligence quota:
+  // only call when explicitly requested AND domain is custom (not free Gmail/Yahoo)
+  const emailApiKey = process.env.ABSTRACT_EMAIL_API_KEY?.trim();
+  if (
+    allowExternalEmailIntel &&
+    emailApiKey &&
+    !KNOWN_MAJOR_EMAIL_DOMAINS.has(domain)
+  ) {
+    try {
+      const res = await fetch(
+        `https://emailreputation.abstractapi.com/v1/?api_key=${encodeURIComponent(
+          emailApiKey
+        )}&email=${encodeURIComponent(emailAddress)}`,
+        { signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS) }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          email_quality?: { is_disposable?: boolean; is_free_email?: boolean };
+          email_risk?: { address_risk_status?: string };
+          email_deliverability?: { status?: string; is_mx_valid?: boolean };
+        };
+        if (typeof data.email_quality?.is_disposable === "boolean") {
+          summary.isDisposable = data.email_quality.is_disposable;
+        }
+        if (typeof data.email_quality?.is_free_email === "boolean") {
+          summary.isFreeEmail = data.email_quality.is_free_email;
+        }
+        if (data.email_risk?.address_risk_status) {
+          summary.riskStatus = data.email_risk.address_risk_status;
+        }
+        if (typeof data.email_deliverability?.is_mx_valid === "boolean") {
+          summary.hasMxRecords = data.email_deliverability.is_mx_valid;
+        }
+        summary.provider = "abstract-email-reputation";
+        await writeIntelCache(cacheKey, "email_domain", summary.provider, summary);
+      }
+    } catch {
+      // Keep free DNS-MX verdict smoothly
+    }
+  }
+
+  return summary;
+}
 
 const EXTERNAL_TIMEOUT_MS = 2500;
 const SHORTENER_HOSTS = new Set([
@@ -367,7 +627,14 @@ async function lookupConfirmedFamilyScams(
 
 export async function runThreatIntelStage(
   supabase: SupabaseClient,
-  entities: ExtractedEntities
+  entities: ExtractedEntities,
+  options?: {
+    source?: ThreatSource;
+    explicitPhone?: string;
+    senderLabel?: string;
+    emailAuthHeader?: string;
+    allowExternalEmailIntel?: boolean;
+  }
 ): Promise<ThreatIntelResult> {
   const safeBrowsingKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY?.trim() || "";
   const webRiskKey = process.env.GOOGLE_WEB_RISK_API_KEY?.trim() || "";
@@ -392,21 +659,51 @@ export async function runThreatIntelStage(
     )
   ).slice(0, 6);
 
-  const [scamNumberMatch, safeBrowsingHits, confirmedMatches] = await Promise.all([
-    lookupScamNumbers(supabase, entities),
-    (async () => {
-      if (!safeBrowsingKey || uniqueCheckUrls.length === 0) {
-        return new Map<string, string>();
-      }
-      providersChecked.push("google-safe-browsing-v4");
-      try {
-        return await checkSafeBrowsingBatch(uniqueCheckUrls, safeBrowsingKey);
-      } catch {
-        return new Map<string, string>();
-      }
-    })(),
-    lookupConfirmedFamilyScams(supabase, entities, uniqueCheckUrls),
-  ]);
+  const targetPhoneForAbstract =
+    options?.source === "call"
+      ? options.explicitPhone?.trim() || entities.phoneNumbers[0]
+      : undefined;
+
+  const [scamNumberMatch, safeBrowsingHits, confirmedMatches, emailDomainIntel] =
+    await Promise.all([
+      lookupScamNumbers(supabase, entities),
+      (async () => {
+        if (!safeBrowsingKey || uniqueCheckUrls.length === 0) {
+          return new Map<string, string>();
+        }
+        providersChecked.push("google-safe-browsing-v4");
+        try {
+          return await checkSafeBrowsingBatch(uniqueCheckUrls, safeBrowsingKey);
+        } catch {
+          return new Map<string, string>();
+        }
+      })(),
+      lookupConfirmedFamilyScams(supabase, entities, uniqueCheckUrls),
+      options?.source === "email"
+        ? lookupEmailDomainIntel(
+            options.senderLabel,
+            options.allowExternalEmailIntel,
+            options.emailAuthHeader
+          )
+        : Promise.resolve(null),
+    ]);
+
+  // Only call Abstract Phone Intelligence when no local scam_numbers match found (saves 100-call quota)
+  const phoneIntel =
+    targetPhoneForAbstract && !scamNumberMatch
+      ? await lookupAbstractPhoneIntel(targetPhoneForAbstract)
+      : null;
+
+  if (phoneIntel) {
+    providersChecked.push(
+      phoneIntel.fromCache ? "intel-cache:phone" : phoneIntel.provider
+    );
+  }
+  if (emailDomainIntel) {
+    providersChecked.push(
+      emailDomainIntel.fromCache ? "intel-cache:email" : emailDomainIntel.provider
+    );
+  }
 
   if (webRiskKey && uniqueCheckUrls.length > 0) {
     providersChecked.push("google-web-risk");
@@ -529,9 +826,79 @@ export async function runThreatIntelStage(
     });
   }
 
+  if (phoneIntel) {
+    const lineLower = (phoneIntel.lineType || "").toLowerCase();
+    const riskLower = (phoneIntel.riskLevel || "").toLowerCase();
+    if (lineLower.includes("voip")) {
+      intelScore += 28;
+      hardFloor = Math.max(hardFloor, 58);
+      signals.push({
+        en: `Caller uses internet VoIP routing${phoneIntel.carrier ? ` (${phoneIntel.carrier})` : ""} — common in spoofed scam calls`,
+        hi: "कॉलर इंटरनेट VoIP लाइन का उपयोग कर रहा है — नकली सरकारी कॉल्स में आम संकेत",
+        mr: "कॉलर इंटरनेट VoIP लाइन वापरत आहे — बनावट सरकारी कॉल्समध्ये हे लक्षण आढळते",
+      });
+    }
+    if (riskLower.includes("high") || riskLower.includes("critical")) {
+      intelScore += 35;
+      hardFloor = Math.max(hardFloor, 68);
+      signals.push({
+        en: `Carrier intelligence flagged high fraud risk (${phoneIntel.riskLevel})`,
+        hi: "कॉलर नंबर प्रतिष्ठा जांच में उच्च धोखाधड़ी जोखिम मिला",
+        mr: "कॉलर नंबर तपासणीत उच्च फसवणूक धोका आढळला",
+      });
+    }
+    if (phoneIntel.valid === false) {
+      intelScore += 20;
+      signals.push({
+        en: "Number appears invalid or spoofed in carrier directory",
+        hi: "टेलीकॉम जांच में यह नंबर अमान्य या नकली प्रतीत होता है",
+        mr: "टेलिकॉम तपासणीत हा नंबर अवैध किंवा बनावट दिसतो",
+      });
+    }
+  }
+
+  if (emailDomainIntel) {
+    if (
+      !emailDomainIntel.hasMxRecords &&
+      emailDomainIntel.provider !== "gmail-dkim-spf-pass"
+    ) {
+      intelScore += 18;
+      signals.push({
+        en: `Sender domain @${emailDomainIntel.domain} did not return public MX records`,
+        hi: `प्रेषक डोमेन @${emailDomainIntel.domain} का MX रिकॉर्ड सार्वजनिक रूप से नहीं मिला`,
+        mr: `प्रेषक डोमेन @${emailDomainIntel.domain} चा MX रेकॉर्ड आढळला नाही`,
+      });
+    }
+    if (emailDomainIntel.isDisposable) {
+      intelScore += 45;
+      hardFloor = Math.max(hardFloor, 75);
+      signals.push({
+        en: `Sender uses temporary disposable email domain (@${emailDomainIntel.domain})`,
+        hi: `प्रेषक अस्थायी डिस्पोज़ेबल ईमेल (@${emailDomainIntel.domain}) का उपयोग कर रहा है`,
+        mr: `प्रेषक तात्पुरत्या डिस्पोजेबल ईमेलचा (@${emailDomainIntel.domain}) वापर करत आहे`,
+      });
+    }
+    if (
+      emailDomainIntel.riskStatus &&
+      ["high", "medium", "risky"].includes(
+        emailDomainIntel.riskStatus.toLowerCase()
+      )
+    ) {
+      intelScore += 30;
+      hardFloor = Math.max(hardFloor, 65);
+      signals.push({
+        en: `Sender email reputation flagged as ${emailDomainIntel.riskStatus}`,
+        hi: `प्रेषक ईमेल प्रतिष्ठा ${emailDomainIntel.riskStatus} जोखिम के रूप में चिन्हित हुई`,
+        mr: `प्रेषक ईमेल प्रतिष्ठा ${emailDomainIntel.riskStatus} धोकादायक म्हणून नोंदली गेली`,
+      });
+    }
+  }
+
   return {
     urlChecks,
     scamNumberMatch,
+    phoneIntel,
+    emailDomainIntel,
     intelScore: Math.min(100, intelScore),
     hardFloor,
     signals,

@@ -248,6 +248,94 @@ export function AnalysisResultCard({
         </div>
       )}
 
+      {result.intelSummary.phoneIntel && (
+        <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold uppercase tracking-wide text-ink-secondary">
+              Caller Telecom &amp; VoIP Check
+            </span>
+            <span className="rounded-full bg-indigo-tint px-2.5 py-0.5 text-[11px] font-bold text-indigo-brand">
+              {result.intelSummary.phoneIntel.fromCache
+                ? "Cached Intel (0 Quota)"
+                : result.intelSummary.phoneIntel.provider}
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-4">
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Line Type</div>
+              <div className="mt-0.5 font-bold uppercase text-ink">
+                {result.intelSummary.phoneIntel.lineType || "Unknown"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Carrier</div>
+              <div className="mt-0.5 truncate font-bold text-ink">
+                {result.intelSummary.phoneIntel.carrier || "—"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Region</div>
+              <div className="mt-0.5 truncate font-bold text-ink">
+                {result.intelSummary.phoneIntel.location || "—"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Risk Rating</div>
+              <div className="mt-0.5 font-bold uppercase text-ink">
+                {result.intelSummary.phoneIntel.riskLevel || "Normal"}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {result.intelSummary.emailDomainIntel && (
+        <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold uppercase tracking-wide text-ink-secondary">
+              Sender Domain Authentication Check
+            </span>
+            <span className="rounded-full bg-indigo-tint px-2.5 py-0.5 text-[11px] font-bold text-indigo-brand">
+              {result.intelSummary.emailDomainIntel.fromCache
+                ? "Cached Domain (0 Quota)"
+                : result.intelSummary.emailDomainIntel.provider}
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Sender Domain</div>
+              <div className="mt-0.5 truncate font-mono font-bold text-ink">
+                @{result.intelSummary.emailDomainIntel.domain}
+              </div>
+            </div>
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Mail Server (MX)</div>
+              <div
+                className={`mt-0.5 font-bold ${
+                  result.intelSummary.emailDomainIntel.hasMxRecords
+                    ? "text-emerald-700"
+                    : "text-red-700"
+                }`}
+              >
+                {result.intelSummary.emailDomainIntel.hasMxRecords
+                  ? "Valid MX Record"
+                  : "No Valid MX Record"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-canvas p-2.5">
+              <div className="text-ink-muted">Domain Type</div>
+              <div className="mt-0.5 font-bold text-ink">
+                {result.intelSummary.emailDomainIntel.isDisposable
+                  ? "Disposable Burner Domain ⚠️"
+                  : result.intelSummary.emailDomainIntel.isFreeEmail
+                    ? "Public Webmail"
+                    : "Custom / Org Domain"}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Dynamic Situational Follow-Up Questions */}
       {dynamicQuestions.length > 0 && (
         <div className="space-y-2 rounded-2xl border border-border-warm bg-surface/95 p-4">

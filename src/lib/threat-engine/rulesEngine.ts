@@ -41,9 +41,48 @@ const DEFAULT_SAFE_CATEGORY: LocalizedText = {
   mr: "सामान्य संदेश",
 };
 
+const FREE_WEBMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.co.in",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "rediffmail.com",
+  "proton.me",
+  "protonmail.com",
+]);
+
+const BRAND_SPOOF_KEYWORDS =
+  /\b(sbi|state bank|hdfc|icici|axis bank|kotak|rbi|reserve bank|trai|cbi|cyber police|income tax|msedcl|bescom|mseb|paytm|phonepe|google pay|npci|epfo|india post)\b/i;
+
+const DANGEROUS_ATTACHMENT_REGEX =
+  /\.(apk|exe|bat|cmd|scr|vbs|js|msi|iso|html?|hta|pif)$/i;
+
+const DOUBLE_EXT_REGEX = /\.(pdf|docx?|xlsx?|jpg|png)\.(exe|apk|bat|scr|js|html?)$/i;
+
+function extractEmailAndDomain(raw?: string): {
+  display: string;
+  email: string;
+  domain: string;
+} | null {
+  if (!raw) return null;
+  const emailMatch = raw.match(/[\w.+-]+@([a-z0-9.-]+\.[a-z]{2,})/i);
+  if (!emailMatch) return null;
+  return {
+    display: raw.replace(emailMatch[0], "").trim().toLowerCase(),
+    email: emailMatch[0].toLowerCase(),
+    domain: emailMatch[1].toLowerCase(),
+  };
+}
+
 export function runDeterministicRules(params: {
   text: string;
   senderLabel?: string;
+  replyToLabel?: string;
+  emailAuthHeader?: string;
+  attachmentNames?: string[];
   subject?: string;
   entities: ExtractedEntities;
 }): RuleEngineResult {
@@ -399,6 +438,98 @@ export function runDeterministicRules(params: {
         en: "Contains hidden instruction-override text trying to bypass safety analysis",
         hi: "संदेश में सुरक्षा जांच को गुमराह करने वाले छिपे निर्देश मिले हैं",
         mr: "संदेशात सुरक्षा तपासणीला फसवण्याचा प्रयत्न करणारा मजकूर आढळला",
+      },
+    });
+  }
+
+  // 12. Email Header Spoofing, SPF/DKIM/DMARC Failures & Dangerous Attachments
+  const parsedSender = extractEmailAndDomain(params.senderLabel);
+  const parsedReplyTo = extractEmailAndDomain(params.replyToLabel);
+
+  if (
+    parsedSender &&
+    FREE_WEBMAIL_DOMAINS.has(parsedSender.domain) &&
+    BRAND_SPOOF_KEYWORDS.test(parsedSender.display || params.subject || "")
+  ) {
+    hits.push({
+      id: "email-free-domain-brand-spoof",
+      points: 42,
+      floor: 68,
+      category: {
+        en: "Bank / Agency Display-Name Spoof",
+        hi: "बैंक/सरकारी नाम की नकली ईमेल आईडी",
+        mr: "बँक/सरकारी नावाची बनावट ईमेल आयडी",
+      },
+      signal: {
+        en: `Sender uses free webmail (@${parsedSender.domain}) while impersonating an official bank or government desk`,
+        hi: `बैंक या सरकारी विभाग का नाम दिखाकर साधारण ईमेल (@${parsedSender.domain}) से मेल भेजा गया है`,
+        mr: `बँक किंवा सरकारी विभागाचे नाव वापरून मोफत ईमेल (@${parsedSender.domain}) वरून मेल पाठवला आहे`,
+      },
+    });
+  }
+
+  if (
+    parsedSender &&
+    parsedReplyTo &&
+    parsedSender.domain !== parsedReplyTo.domain
+  ) {
+    hits.push({
+      id: "email-reply-to-mismatch",
+      points: 28,
+      category: {
+        en: "Suspicious Reply-To Redirect",
+        hi: "संदिग्ध Reply-To ईमेल पता",
+        mr: "संशयास्पद Reply-To ईमेल पत्ता",
+      },
+      signal: {
+        en: `Replies redirect to a different domain (@${parsedReplyTo.domain}) than the sender (@${parsedSender.domain})`,
+        hi: `ईमेल का जवाब अलग डोमेन (@${parsedReplyTo.domain}) पर जाता है`,
+        mr: `ईमेलचे उत्तर मूळ पत्त्याऐवजी वेगळ्या डोमेनवर (@${parsedReplyTo.domain}) जाते`,
+      },
+    });
+  }
+
+  if (
+    params.emailAuthHeader &&
+    /\b(spf|dkim|dmarc)=(fail|softfail|temperror|permerror)\b/i.test(
+      params.emailAuthHeader
+    )
+  ) {
+    hits.push({
+      id: "email-auth-fail",
+      points: 32,
+      floor: 65,
+      category: {
+        en: "Forged Email Authentication (SPF/DKIM Fail)",
+        hi: "नकली ईमेल पहचान (SPF/DKIM फेल)",
+        mr: "बनावट ईमेल ओळख (SPF/DKIM अयशस्वी)",
+      },
+      signal: {
+        en: "Gmail Authentication-Results reported SPF, DKIM, or DMARC verification failure",
+        hi: "Gmail सुरक्षा जांच में इस ईमेल का SPF/DKIM सत्यापन फेल हुआ है",
+        mr: "Gmail सुरक्षा तपासणीत या ईमेलचे SPF/DKIM प्रमाणन अयशस्वी ठरले",
+      },
+    });
+  }
+
+  const dangerousAttachments = (params.attachmentNames ?? []).filter(
+    (name) => DOUBLE_EXT_REGEX.test(name) || DANGEROUS_ATTACHMENT_REGEX.test(name)
+  );
+  if (dangerousAttachments.length > 0) {
+    const namesLabel = dangerousAttachments.slice(0, 2).join(", ");
+    hits.push({
+      id: "email-dangerous-attachment",
+      points: 55,
+      floor: 76,
+      category: {
+        en: "Dangerous Email Attachment Trap",
+        hi: "खतरनाक ईमेल अटैचमेंट फ़ाइल",
+        mr: "धोकादायक ईमेल अटॅचमेंट फाइल",
+      },
+      signal: {
+        en: `Email carries potentially executable/phishing attachment (${namesLabel})`,
+        hi: `ईमेल में खतरनाक अटैचमेंट फ़ाइल (${namesLabel}) जुड़ी है`,
+        mr: `ईमेलमध्ये धोकादायक अटॅचमेंट फाइल (${namesLabel}) जोडलेली आहे`,
       },
     });
   }

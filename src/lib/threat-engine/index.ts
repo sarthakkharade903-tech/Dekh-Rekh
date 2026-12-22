@@ -197,11 +197,16 @@ export async function runFiveStageThreatAnalysis(
     };
   }
 
+  const hasRiskyEmailMetadata =
+    Boolean(input.attachmentNames?.length) ||
+    Boolean(input.replyToLabel?.trim()) ||
+    Boolean(input.emailAuthHeader?.match(/\b(spf|dkim|dmarc)=(fail|softfail|permerror)/i));
+
   const preFilter = evaluateLocalPreFilter({
     source: input.source,
     text: combinedRawText,
     entities,
-    hasAttachments,
+    hasAttachments: hasAttachments || hasRiskyEmailMetadata,
     hasQrString: Boolean(input.qrString?.trim()),
   });
 
@@ -288,6 +293,9 @@ export async function runFiveStageThreatAnalysis(
   const rules = runDeterministicRules({
     text: combinedRawText,
     senderLabel: input.senderLabel,
+    replyToLabel: input.replyToLabel,
+    emailAuthHeader: input.emailAuthHeader,
+    attachmentNames: input.attachmentNames,
     subject: input.subject,
     entities,
   });
@@ -325,11 +333,18 @@ export async function runFiveStageThreatAnalysis(
     ai = cachedEntry.ai;
     cached = true;
   } else {
-    intel = await runThreatIntelStage(supabase, entities);
+    intel = await runThreatIntelStage(supabase, entities, {
+      source: input.source,
+      explicitPhone: input.phoneNumber,
+      senderLabel: input.senderLabel,
+      emailAuthHeader: input.emailAuthHeader,
+      allowExternalEmailIntel: input.allowExternalEmailIntel,
+    });
     ai = await runGeminiMultimodalStage({
       source: input.source,
       text: combinedRawText,
       senderLabel: input.senderLabel,
+      emailAuthHeader: input.emailAuthHeader,
       subject: input.subject,
       attachments,
       entities,
@@ -429,7 +444,7 @@ export async function runFiveStageThreatAnalysis(
       threatId = savedRow.id;
       savedToDatabase = true;
 
-      if (savedRow.id !== "verified-dryrun-id") {
+      if (savedRow.id !== "verified-dryrun-id" && !input.suppressPush) {
         await dispatchThreatPushNotifications({
           ownerUserId: input.userId,
           threatId: savedRow.id,
@@ -477,6 +492,8 @@ export async function runFiveStageThreatAnalysis(
       maliciousUrlCount,
       matchedScamNumber: intel.scamNumberMatch?.phoneNumber ?? null,
       urlChecks: intel.urlChecks,
+      phoneIntel: intel.phoneIntel ?? null,
+      emailDomainIntel: intel.emailDomainIntel ?? null,
     },
     aiProvider: ai.provider,
     stages: stageTraces,

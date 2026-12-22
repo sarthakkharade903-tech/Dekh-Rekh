@@ -13,17 +13,17 @@ import {
   Globe,
   Headset,
   Lock,
-  Mail,
-  Mic,
-  Phone,
   QrCode,
   Share2,
   ShieldAlert,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { AnalysisResultCard } from "@/components/AnalysisResultCard";
+import { CallIntelligencePanel } from "@/components/CallIntelligencePanel";
+import { EmailMonitoringPanel } from "@/components/EmailMonitoringPanel";
 import { QrCameraSideScanner } from "@/components/QrCameraSideScanner";
 import { RiskBadge, SourceIcon } from "@/components/RiskBadge";
 import {
@@ -83,8 +83,14 @@ function formatBytes(bytes: number): string {
 }
 
 export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
-  const { language, threats, openThreatDrawer, openHelpline, analyzeThreat } =
-    useUnityVault();
+  const {
+    language,
+    threats,
+    openThreatDrawer,
+    deleteThreat,
+    openHelpline,
+    analyzeThreat,
+  } = useUnityVault();
 
   const meta =
     PROTECTION_MODULES.find((m) => m.slug === slug) ?? PROTECTION_MODULES[0];
@@ -94,9 +100,6 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
   const [senderInput, setSenderInput] = useState("");
   const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
-
-  const [emailSubject, setEmailSubject] = useState("");
-  const [emailSender, setEmailSender] = useState("");
 
   const [qrInput, setQrInput] = useState("");
   const [qrFilePreview, setQrFilePreview] = useState<{
@@ -838,161 +841,19 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
       )}
 
       {slug === "call-intelligence" && (
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4 rounded-3xl border border-border-warm bg-surface p-6">
-            <h2 className="text-lg font-extrabold text-ink">
-              {pickText(MODULE_WORKSPACE_COPY.callTitle, language)}
-            </h2>
-            <div className="flex gap-2">
-              <input
-                type="tel"
-                value={sampleInput}
-                onChange={(e) => setSampleInput(e.target.value)}
-                placeholder="Enter 10-digit mobile or 140/1600 caller ID..."
-                className="h-12 flex-1 rounded-xl border border-border-warm bg-canvas px-4 font-mono text-sm text-ink focus:border-indigo-brand focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={analyzing || !sampleInput.trim()}
-                onClick={() => {
-                  const num = sampleInput.trim();
-                  if (!num) return;
-                  void runLiveAnalysis({
-                    source: "call",
-                    phoneNumber: num,
-                    text: `Incoming call check for number ${num}`,
-                  });
-                }}
-                className="inline-flex h-12 items-center gap-2 rounded-xl bg-indigo-brand px-5 text-sm font-bold text-white hover:bg-indigo-soft disabled:opacity-55"
-              >
-                <Phone className="h-4 w-4 text-saffron-bright" />
-                <span>
-                  {analyzing
-                    ? "..."
-                    : pickText(MODULE_WORKSPACE_COPY.callCheckBtn, language)}
-                </span>
-              </button>
-            </div>
-            <p className="text-xs leading-relaxed text-ink-secondary">
-              {pickText(MODULE_WORKSPACE_COPY.callNote, language)}
-            </p>
-          </div>
-
-          <div className="space-y-4 rounded-3xl border border-border-warm bg-surface p-6">
-            <h2 className="text-lg font-extrabold text-ink">
-              {pickText(MODULE_WORKSPACE_COPY.audioTitle, language)}
-            </h2>
-            <p className="text-sm text-ink-secondary">
-              {pickText(MODULE_WORKSPACE_COPY.audioDesc, language)}
-            </p>
-            <label
-              className={`inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-indigo-brand/30 bg-indigo-tint/50 px-4 py-3 text-sm font-bold text-indigo-brand hover:bg-indigo-tint ${
-                analyzing ? "pointer-events-none opacity-60" : ""
-              }`}
-            >
-              <Mic className="h-4 w-4" />
-              <span>
-                {analyzing
-                  ? "Analyzing audio..."
-                  : pickText(MODULE_WORKSPACE_COPY.audioBtn, language)}
-              </span>
-              <input
-                type="file"
-                accept=".mp3,.wav,.m4a,.ogg,.webm,audio/*"
-                disabled={analyzing}
-                onChange={(e) => {
-                  void handleSingleUpload(
-                    e.target.files,
-                    "call",
-                    "Listen carefully to this call recording or voice note for Digital Arrest, CBI/TRAI impersonation, KYC/OTP coercion, or urgency."
-                  );
-                  e.target.value = "";
-                }}
-                className="hidden"
-              />
-            </label>
-          </div>
-        </section>
+        <CallIntelligencePanel
+          language={language}
+          analyzing={analyzing}
+          onRunAnalysis={runLiveAnalysis}
+        />
       )}
 
       {slug === "email-monitoring" && (
-        <section className="space-y-4 rounded-3xl border border-border-warm bg-surface p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-full bg-indigo-tint px-3 py-1 text-xs font-bold text-indigo-brand">
-                <Mail className="h-3.5 w-3.5" />
-                <span>Google OAuth 2.0 • gmail.readonly (Upcoming)</span>
-              </div>
-              <h2 className="text-xl font-extrabold text-ink">
-                {pickText(MODULE_WORKSPACE_COPY.emailTitle, language)}
-              </h2>
-              <p className="max-w-2xl text-sm text-ink-secondary">
-                {pickText(MODULE_WORKSPACE_COPY.emailDesc, language)}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={analyzing}
-              onClick={() => {
-                setEmailSender("alert@sbi-kyc-verify-now.in");
-                setEmailSubject(
-                  "Urgent: Account frozen in 24 hours unless PAN KYC updated"
-                );
-                setSampleInput(
-                  "Dear Customer, your netbanking PAN KYC expired today. Update immediately at http://sbi-kyc-verify-now.in or share OTP."
-                );
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-canvas px-3 py-1.5 text-xs font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
-            >
-              <FlaskConical className="h-3.5 w-3.5 text-indigo-brand" />
-              <span>Load Phishing Example</span>
-            </button>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              value={emailSender}
-              onChange={(e) => setEmailSender(e.target.value)}
-              placeholder="Sender email (e.g. support@sbi-kyc-update.com)"
-              className="h-11 rounded-xl border border-border-warm bg-canvas px-3.5 text-sm text-ink focus:border-indigo-brand focus:outline-none"
-            />
-            <input
-              type="text"
-              value={emailSubject}
-              onChange={(e) => setEmailSubject(e.target.value)}
-              placeholder="Email subject (e.g. Urgent PAN KYC Suspension)"
-              className="h-11 rounded-xl border border-border-warm bg-canvas px-3.5 text-sm text-ink focus:border-indigo-brand focus:outline-none"
-            />
-          </div>
-          <textarea
-            rows={3}
-            value={sampleInput}
-            onChange={(e) => setSampleInput(e.target.value)}
-            placeholder="Paste suspicious email body or phishing link here..."
-            className="w-full rounded-2xl border border-border-warm bg-canvas p-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-indigo-brand focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={analyzing || (!sampleInput.trim() && !emailSubject.trim())}
-            onClick={() =>
-              runLiveAnalysis({
-                source: "email",
-                senderLabel: emailSender.trim() || undefined,
-                subject: emailSubject.trim() || undefined,
-                text: sampleInput.trim(),
-              })
-            }
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-brand px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-soft disabled:opacity-55"
-          >
-            <Sparkles className="h-4 w-4 text-saffron-bright" />
-            <span>
-              {analyzing
-                ? "Scanning..."
-                : pickText(MODULE_WORKSPACE_COPY.emailBtn, language)}
-            </span>
-          </button>
-        </section>
+        <EmailMonitoringPanel
+          language={language}
+          analyzing={analyzing}
+          onRunAnalysis={runLiveAnalysis}
+        />
       )}
 
       {/* Live Analysis Result */}
@@ -1029,13 +890,24 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                     {pickText(item.explanation, language)}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openThreatDrawer(item.id)}
-                  className="shrink-0 rounded-xl bg-indigo-brand px-4 py-2 text-xs font-bold text-white hover:bg-indigo-soft"
-                >
-                  {pickText(UI_COPY.inspectAction, language)}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openThreatDrawer(item.id)}
+                    className="rounded-xl bg-indigo-brand px-4 py-2 text-xs font-bold text-white hover:bg-indigo-soft"
+                  >
+                    {pickText(UI_COPY.inspectAction, language)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteThreat(item.id)}
+                    aria-label="Delete alert"
+                    title="Delete alert"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))
           )}

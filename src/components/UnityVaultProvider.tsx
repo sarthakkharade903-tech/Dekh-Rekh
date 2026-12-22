@@ -33,6 +33,9 @@ export interface AnalyzePayload {
   source: ThreatSource;
   text?: string;
   senderLabel?: string;
+  replyToLabel?: string;
+  emailAuthHeader?: string;
+  allowExternalEmailIntel?: boolean;
   phoneNumber?: string;
   qrString?: string;
   subject?: string;
@@ -431,6 +434,11 @@ export function UnityVaultProvider({
           if (payload.phoneNumber) fd.append("phoneNumber", payload.phoneNumber);
           if (payload.qrString) fd.append("qrString", payload.qrString);
           if (payload.subject) fd.append("subject", payload.subject);
+          if (payload.replyToLabel) fd.append("replyToLabel", payload.replyToLabel);
+          if (payload.emailAuthHeader) fd.append("emailAuthHeader", payload.emailAuthHeader);
+          if (payload.allowExternalEmailIntel) {
+            fd.append("allowExternalEmailIntel", "true");
+          }
           if (payload.bypassCache) fd.append("bypassCache", "true");
           for (const file of payload.files) {
             fd.append("files", file);

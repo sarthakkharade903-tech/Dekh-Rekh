@@ -19,6 +19,11 @@ export interface AnalyzeRequestInput {
   source: ThreatSource;
   text?: string;
   senderLabel?: string;
+  replyToLabel?: string;
+  emailAuthHeader?: string;
+  attachmentNames?: string[];
+  allowExternalEmailIntel?: boolean;
+  suppressPush?: boolean;
   phoneNumber?: string;
   qrString?: string;
   subject?: string;
@@ -83,9 +88,33 @@ export interface UrlIntelCheck {
   isMalicious: boolean;
 }
 
+export interface PhoneIntelSummary {
+  phoneNumber: string;
+  valid?: boolean;
+  lineType?: string;
+  carrier?: string;
+  location?: string;
+  riskLevel?: string;
+  fromCache?: boolean;
+  provider: string;
+}
+
+export interface EmailDomainIntelSummary {
+  emailAddress?: string;
+  domain: string;
+  hasMxRecords: boolean;
+  isDisposable?: boolean;
+  isFreeEmail?: boolean;
+  riskStatus?: string;
+  fromCache?: boolean;
+  provider: string;
+}
+
 export interface ThreatIntelResult {
   urlChecks: UrlIntelCheck[];
   scamNumberMatch: ScamNumberRecord | null;
+  phoneIntel?: PhoneIntelSummary | null;
+  emailDomainIntel?: EmailDomainIntelSummary | null;
   intelScore: number;
   hardFloor: number;
   signals: LocalizedText[];
@@ -154,6 +183,8 @@ export interface AnalysisPipelineResult {
     maliciousUrlCount: number;
     matchedScamNumber: string | null;
     urlChecks: UrlIntelCheck[];
+    phoneIntel?: PhoneIntelSummary | null;
+    emailDomainIntel?: EmailDomainIntelSummary | null;
   };
   aiProvider: Stage4Verdict["provider"];
   stages: StageTraceItem[];

@@ -72,6 +72,9 @@ export async function POST(request: Request) {
     let phoneNumber = "";
     let qrString = "";
     let subject = "";
+    let replyToLabel = "";
+    let emailAuthHeader = "";
+    let allowExternalEmailIntel = false;
     let bypassCache = false;
     const attachments: MediaAttachment[] = [];
 
@@ -86,6 +89,10 @@ export async function POST(request: Request) {
       phoneNumber = String(formData.get("phoneNumber") ?? "");
       qrString = String(formData.get("qrString") ?? "");
       subject = String(formData.get("subject") ?? "");
+      replyToLabel = String(formData.get("replyToLabel") ?? "");
+      emailAuthHeader = String(formData.get("emailAuthHeader") ?? "");
+      allowExternalEmailIntel =
+        String(formData.get("allowExternalEmailIntel") ?? "") === "true";
       bypassCache = String(formData.get("bypassCache") ?? "") === "true";
 
       const candidateFiles = [
@@ -128,6 +135,10 @@ export async function POST(request: Request) {
         source: ThreatSource;
         text: string;
         senderLabel: string;
+        replyToLabel: string;
+        emailAuthHeader: string;
+        attachmentNames: string[];
+        allowExternalEmailIntel: boolean;
         phoneNumber: string;
         qrString: string;
         subject: string;
@@ -140,6 +151,9 @@ export async function POST(request: Request) {
       }
       text = body.text ?? "";
       senderLabel = body.senderLabel ?? "";
+      replyToLabel = body.replyToLabel ?? "";
+      emailAuthHeader = body.emailAuthHeader ?? "";
+      allowExternalEmailIntel = Boolean(body.allowExternalEmailIntel);
       phoneNumber = body.phoneNumber ?? "";
       qrString = body.qrString ?? "";
       subject = body.subject ?? "";
@@ -190,6 +204,9 @@ export async function POST(request: Request) {
       source,
       text,
       senderLabel,
+      replyToLabel,
+      emailAuthHeader,
+      allowExternalEmailIntel,
       phoneNumber,
       qrString,
       subject,
