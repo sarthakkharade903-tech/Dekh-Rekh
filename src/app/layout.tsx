@@ -33,6 +33,16 @@ export const metadata: Metadata = {
   title: "Dekh-Rekh — Family & Personal AI Scam Protection",
   description:
     "Protect yourself individually or link family members into one shared digital safety shield.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Dekh-Rekh",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -92,6 +92,12 @@ export interface ThreatIntelResult {
   providersChecked: string[];
 }
 
+export interface LocalizedStringList {
+  en: string[];
+  hi: string[];
+  mr: string[];
+}
+
 export interface Stage4Verdict {
   aiScore: number;
   verdict: "safe" | "suspicious" | "scam";
@@ -101,9 +107,11 @@ export interface Stage4Verdict {
   ruleSignals: LocalizedText[];
   explanation: LocalizedText;
   recommendedActions: LocalizedText[];
+  followUpQuestions: LocalizedStringList;
   usedFallback: boolean;
   provider:
     | "gemini-3.5-flash-lite"
+    | "gemini-3.1-flash-lite"
     | "gemini-3.5-flash"
     | "deterministic-fallback"
     | "local-prefilter"
@@ -137,6 +145,8 @@ export interface AnalysisPipelineResult {
   ruleSignals: LocalizedText[];
   explanation: LocalizedText;
   recommendedActions: LocalizedText[];
+  followUpQuestions: LocalizedStringList;
+  decodedQrPayload?: string;
   indicators: ThreatIndicators;
   upiDetails: UpiDetails | null;
   intelSummary: {

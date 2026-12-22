@@ -35,13 +35,53 @@ export async function GET() {
       phone?: string;
     };
 
-    const initialProfileRes = await supabase
-      .from("profiles")
-      .select("id, full_name, email, preferred_lang, phone")
-      .eq("id", user.id)
-      .maybeSingle();
+    const [
+      initialProfileRes,
+      linkRes,
+      threatRes,
+      whitelistRes,
+      deviceRes,
+      pushSubRes,
+    ] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, email, preferred_lang, phone")
+        .eq("id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("family_links")
+        .select(
+          "id, requester_id, member_id, invited_email, relation_label, requester_relation, invite_code, requester_shares, member_shares, status, created_at"
+        )
+        .neq("status", "revoked")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("threat_events")
+        .select(
+          "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("trusted_entities")
+        .select(
+          "id, user_id, entity_type, entity_value, label, added_by_name, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("device_tokens")
+        .select(
+          "id, pairing_code, device_label, platform, is_active, last_seen_at, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("push_subscriptions")
+        .select("endpoint")
+        .eq("user_id", user.id),
+    ]);
 
-    let profileData: ProfileRow | null = initialProfileRes.data as ProfileRow | null;
+    let profileData: ProfileRow | null =
+      initialProfileRes.data as ProfileRow | null;
     let profileError = initialProfileRes.error;
 
     if (
@@ -56,35 +96,6 @@ export async function GET() {
       profileData = fallback.data ? { ...fallback.data, phone: "" } : null;
       profileError = fallback.error;
     }
-
-    const [linkRes, threatRes, whitelistRes, deviceRes] = await Promise.all([
-      supabase
-        .from("family_links")
-        .select(
-          "id, requester_id, member_id, invited_email, relation_label, requester_relation, invite_code, requester_shares, member_shares, status, created_at"
-        )
-        .neq("status", "revoked")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("threat_events")
-        .select(
-          "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
-        )
-        .order("created_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("trusted_entities")
-        .select(
-          "id, user_id, entity_type, entity_value, label, added_by_name, created_at"
-        )
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("device_tokens")
-        .select(
-          "id, pairing_code, device_label, platform, is_active, last_seen_at, created_at"
-        )
-        .order("created_at", { ascending: false }),
-    ]);
 
     if (profileError) {
       const missingTable =
@@ -324,6 +335,15 @@ export async function GET() {
       createdAt: d.created_at,
     }));
 
+    const pushSchemaPending = Boolean(
+      pushSubRes.error &&
+        (pushSubRes.error.code === "42P01" ||
+          pushSubRes.error.message.includes("does not exist"))
+    );
+    const pushEndpoints = pushSubRes.error
+      ? []
+      : (pushSubRes.data ?? []).map((r) => r.endpoint);
+
     return NextResponse.json({
       profile: {
         id: profile.id,
@@ -337,6 +357,12 @@ export async function GET() {
       threats,
       trustedEntities,
       deviceTokens,
+      pushInfo: {
+        vapidPublicKey:
+          process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null,
+        endpoints: pushEndpoints,
+        schemaPending: pushSchemaPending,
+      },
     });
   } catch (err) {
     return NextResponse.json(

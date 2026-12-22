@@ -47,6 +47,7 @@ export async function dispatchThreatPushNotifications(params: {
   titleI18n: LocalizedText;
   explanationI18n: LocalizedText;
   isSos?: boolean;
+  forceNotifyFamily?: boolean;
 }): Promise<PushDispatchSummary> {
   if (!ensureVapidConfigured()) {
     return {
@@ -65,7 +66,8 @@ export async function dispatchThreatPushNotifications(params: {
   // Risk-Level Routing:
   // Low (0-34) warns ONLY the protected member;
   // Medium / High / Critical (or SOS) simultaneously alerts linked family protectors.
-  const shouldNotifyFamily = params.isSos || params.riskLevel !== "low";
+  const shouldNotifyFamily =
+    params.isSos || params.forceNotifyFamily || params.riskLevel !== "low";
 
   if (shouldNotifyFamily) {
     const { data: links } = await admin

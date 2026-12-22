@@ -1,4 +1,32 @@
-/* Dekh-Rekh Web Push Service Worker */
+/* Dekh-Rekh Service Worker: Web Push + Android/PWA Web Share Target */
+
+const SHARE_DB_NAME = "dekh-rekh-share-db";
+const SHARE_STORE_NAME = "pending-shares";
+
+function openShareDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHARE_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SHARE_STORE_NAME)) {
+        db.createObjectStore(SHARE_STORE_NAME, { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveSharedPayloadToIdb(payload) {
+  const db = await openShareDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(SHARE_STORE_NAME, "readwrite");
+    const store = tx.objectStore(SHARE_STORE_NAME);
+    store.put({ id: "latest", ...payload });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -6,6 +34,52 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (
+    url.origin === self.location.origin &&
+    url.pathname === "/share-target" &&
+    event.request.method === "POST"
+  ) {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await event.request.formData();
+          const title = String(formData.get("title") || "");
+          const text = String(formData.get("text") || "");
+          const sharedUrl = String(formData.get("url") || "");
+          const rawFiles = formData.getAll("files");
+
+          const serializedFiles = [];
+          for (const item of rawFiles.slice(0, 3)) {
+            if (item && typeof item.arrayBuffer === "function" && item.size > 0) {
+              const buffer = await item.arrayBuffer();
+              serializedFiles.push({
+                name: item.name || "shared-file",
+                type: item.type || "application/octet-stream",
+                size: item.size,
+                buffer,
+              });
+            }
+          }
+
+          await saveSharedPayloadToIdb({
+            title,
+            text,
+            url: sharedUrl,
+            files: serializedFiles,
+            receivedAt: Date.now(),
+          });
+
+          return Response.redirect("/share-target?pending=1", 303);
+        } catch {
+          return Response.redirect("/share-target?error=share_read_failed", 303);
+        }
+      })()
+    );
+  }
 });
 
 self.addEventListener("push", (event) => {
@@ -38,8 +112,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/shield-icon.svg",
-      badge: "/shield-icon.svg",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
       tag: payload.tag || (payload.threatId ? `threat-${payload.threatId}` : "dekh-rekh"),
       renotify: true,
       requireInteraction: Boolean(payload.requireInteraction),

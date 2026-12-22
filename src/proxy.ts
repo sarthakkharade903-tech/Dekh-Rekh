@@ -6,8 +6,15 @@ const PUBLIC_PATHS = ["/login", "/signup"];
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // API routes and Service Worker handle their own delivery cleanly
-  if (pathname.startsWith("/api/") || pathname === "/sw.js") {
+  // API routes handle strict supabase.auth.getUser() verification themselves;
+  // Service Worker and background Next.js <Link> prefetches must never stall on Auth calls.
+  if (
+    pathname.startsWith("/api/") ||
+    pathname === "/sw.js" ||
+    pathname === "/manifest.webmanifest" ||
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch"
+  ) {
     return NextResponse.next();
   }
 
@@ -15,6 +22,25 @@ export async function proxy(request: NextRequest) {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !anonKey) {
+    return NextResponse.next();
+  }
+
+  const isPublic = PUBLIC_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+
+  // Fast-path: if no Supabase auth cookie is present at all, skip remote Auth HTTP calls (<1ms)
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+
+  if (!hasAuthCookie) {
+    if (!isPublic) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
     return NextResponse.next();
   }
 
@@ -44,22 +70,35 @@ export async function proxy(request: NextRequest) {
     },
   });
 
+  // Read cookie session locally in <2ms without blocking every navigation with a 1.6s+ remote HTTP call.
+  // Data API routes still enforce authoritative supabase.auth.getUser() verification server-side.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
-  const isPublic = PUBLIC_PATHS.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`)
-  );
+  let hasValidUser = Boolean(session?.user);
 
-  if (!user && !isPublic) {
+  // Only perform a remote getUser() refresh check if no valid local session or access token expires within 2 minutes
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expiresAt = session?.expires_at ?? 0;
+  const needsRemoteRefresh =
+    !session || (expiresAt > 0 && expiresAt - nowSec < 120);
+
+  if (needsRemoteRefresh) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    hasValidUser = Boolean(user);
+  }
+
+  if (!hasValidUser && !isPublic) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isPublic) {
+  if (hasValidUser && isPublic) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/";
     homeUrl.searchParams.delete("next");

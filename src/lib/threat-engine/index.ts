@@ -159,6 +159,24 @@ export async function runFiveStageThreatAnalysis(
           mr: "कोणत्याही कार्यवाहीची गरज नाही.",
         },
       ],
+      followUpQuestions: {
+        en: [
+          `Why is ${whitelistMatch.label || whitelistMatch.value} marked trusted?`,
+          "When can a trusted sender still need caution (like an .apk attachment)?",
+          "How do I manage my Trusted Whitelist entries?",
+        ],
+        hi: [
+          `${whitelistMatch.label || whitelistMatch.value} को भरोसेमंद क्यों माना गया?`,
+          "भरोसेमंद नाम से भी किन स्थितियों में सावधानी रखनी चाहिए?",
+          "मैं अपनी व्हाइटलिस्ट सूची कैसे बदलूँ?",
+        ],
+        mr: [
+          `${whitelistMatch.label || whitelistMatch.value} विश्वासार्ह का मानले गेले?`,
+          "ओळखीच्या नावानेही कधी सावध राहावे?",
+          "मी माझी व्हाइटलिस्ट यादी कशी व्यवस्थापित करू?",
+        ],
+      },
+      decodedQrPayload: input.qrString?.trim() || undefined,
       indicators,
       upiDetails: primaryUpi,
       intelSummary: {
@@ -226,6 +244,24 @@ export async function runFiveStageThreatAnalysis(
           mr: "सुरक्षित सामान्य संदेश.",
         },
       ],
+      followUpQuestions: {
+        en: [
+          "Why did Dekh-Rekh clear this locally without saving it?",
+          "What warning signs trigger a full AI scam scan?",
+          "Can I still force an AI scan if this feels unusual?",
+        ],
+        hi: [
+          "Dekh-Rekh ने इसे बिना सहेजे स्थानीय रूप से सुरक्षित क्यों माना?",
+          "कौन-से संकेत मिलने पर पूरी AI जांच चलती है?",
+          "अगर फिर भी संदेह हो तो AI जांच कैसे चलाऊँ?",
+        ],
+        mr: [
+          "Dekh-Rekh ने हा संदेश जतन न करता स्थानिक पातळीवर का तपासला?",
+          "कोणत्या लक्षणांवर संपूर्ण AI तपासणी होते?",
+          "अजूनही शंका असल्यास सखोल तपासणी कशी करू?",
+        ],
+      },
+      decodedQrPayload: input.qrString?.trim() || undefined,
       indicators,
       upiDetails: primaryUpi,
       intelSummary: {
@@ -429,6 +465,11 @@ export async function runFiveStageThreatAnalysis(
     ruleSignals: fused.mergedSignals,
     explanation: ai.explanation,
     recommendedActions: ai.recommendedActions,
+    followUpQuestions: ai.followUpQuestions,
+    decodedQrPayload:
+      resolvedUpi?.raw ??
+      ai.decodedQrPayload ??
+      (input.qrString?.trim() || undefined),
     indicators,
     upiDetails: resolvedUpi,
     intelSummary: {

@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import type {
   ExtractedEntities,
+  LocalizedStringList,
   MediaAttachment,
   RuleEngineResult,
   Stage4Verdict,
@@ -15,6 +16,16 @@ const localizedTextSchema: Schema = {
     en: { type: Type.STRING },
     hi: { type: Type.STRING },
     mr: { type: Type.STRING },
+  },
+  required: ["en", "hi", "mr"],
+};
+
+const localizedStringListSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    en: { type: Type.ARRAY, items: { type: Type.STRING } },
+    hi: { type: Type.ARRAY, items: { type: Type.STRING } },
+    mr: { type: Type.ARRAY, items: { type: Type.STRING } },
   },
   required: ["en", "hi", "mr"],
 };
@@ -46,6 +57,7 @@ const analyzerResponseSchema: Schema = {
       type: Type.ARRAY,
       items: localizedTextSchema,
     },
+    followUpQuestions: localizedStringListSchema,
   },
   required: [
     "aiScore",
@@ -55,6 +67,7 @@ const analyzerResponseSchema: Schema = {
     "ruleSignals",
     "explanation",
     "recommendedActions",
+    "followUpQuestions",
   ],
 };
 
@@ -69,12 +82,153 @@ function sanitizeLocalized(
   };
 }
 
+function buildContextualFallbackFollowUps(params: {
+  source: ThreatSource;
+  verdict: Stage4Verdict["verdict"];
+  entities: ExtractedEntities;
+  rules: RuleEngineResult;
+}): LocalizedStringList {
+  const { source, verdict, entities, rules } = params;
+  const firstUpi = entities.upiLinks[0];
+  const firstUrl = entities.domains[0] ?? entities.urls[0];
+  const firstPhone = entities.phoneNumbers[0];
+
+  if (source === "qr" || firstUpi) {
+    if (firstUpi?.am) {
+      return {
+        en: [
+          `Why does this QR try to deduct ₹${firstUpi.am}?`,
+          `Should I verify ${firstUpi.pn || firstUpi.pa || "this payee"} with my family first?`,
+          "What should I do if someone asked me to scan this for cashback?",
+        ],
+        hi: [
+          `इस QR से ₹${firstUpi.am} कटने का संकेत क्यों दिख रहा है?`,
+          `क्या मुझे पहले परिवार से ${firstUpi.pn || firstUpi.pa || "इस नाम"} की पुष्टि करनी चाहिए?`,
+          "अगर किसी ने कैशबैक के लिए यह QR भेजा है तो क्या करूँ?",
+        ],
+        mr: [
+          `हा QR कोड ₹${firstUpi.am} कपात का दाखवत आहे?`,
+          `मी आधी कुटुंबाशी ${firstUpi.pn || firstUpi.pa || "या नावाची"} खात्री करू का?`,
+          "कॅशबॅकसाठी हा QR स्कॅन करायला सांगितला असेल तर काय करावे?",
+        ],
+      };
+    }
+    if (firstUrl) {
+      return {
+        en: [
+          `Is the QR website "${firstUrl}" trustworthy?`,
+          "Should I open links decoded from unknown QR codes?",
+          "How can I verify this QR safely before tapping anything?",
+        ],
+        hi: [
+          `क्या इस QR की वेबसाइट "${firstUrl}" भरोसेमंद है?`,
+          "क्या मुझे अनजान QR से मिली वेबसाइट खोलनी चाहिए?",
+          "आगे बढ़ने से पहले इसकी सुरक्षित जांच कैसे करूँ?",
+        ],
+        mr: [
+          `या QR मधील वेबसाइट "${firstUrl}" सुरक्षित आहे का?`,
+          "अनोळखी QR मधील लिंक उघडणे सुरक्षित आहे का?",
+          "पुढे जाण्यापूर्वी याची सुरक्षित खात्री कशी करावी?",
+        ],
+      };
+    }
+    return {
+      en: [
+        `How do I confirm ${firstUpi?.pn || "the recipient name"} before paying?`,
+        "Why does scanning a normal shop QR keep amount blank?",
+        "Should I add a trusted payee to my whitelist?",
+      ],
+      hi: [
+        `पैसे भेजने से पहले ${firstUpi?.pn || "दुकानदार का नाम"} कैसे पक्का करूँ?`,
+        "असली दुकान के QR में राशि खाली क्यों रहती है?",
+        "क्या भरोसेमंद UPI आईडी को व्हाइटलिस्ट में जोड़ना चाहिए?",
+      ],
+      mr: [
+        `पैसे पाठवण्यापूर्वी ${firstUpi?.pn || "समोरच्याचे नाव"} कसे तपासावे?`,
+        "खऱ्या दुकानाच्या QR मध्ये रक्कम मोकळी का असते?",
+        "विश्वासार्ह UPI पत्ता व्हाइटलिस्टमध्ये जोडू का?",
+      ],
+    };
+  }
+
+  if (source === "call" || firstPhone) {
+    return {
+      en: [
+        firstPhone
+          ? `Why is caller ${firstPhone} flagged and could it be spoofed?`
+          : "How do scammers pressure elderly parents on phone calls?",
+        "What if the caller threatens SIM block or police verification?",
+        "What should I tell my family if I already shared something on this call?",
+      ],
+      hi: [
+        firstPhone
+          ? `कॉलर नंबर ${firstPhone} के बारे में मुझे क्या सावधानी रखनी चाहिए?`
+          : "ठग फोन कॉल पर बुजुर्गों को कैसे डराते हैं?",
+        "अगर कॉलर सिम बंद या पुलिस कार्रवाई की धमकी दे तो क्या करूँ?",
+        "अगर मैंने कॉल पर कोई जानकारी दे दी हो तो तुरंत क्या करूँ?",
+      ],
+      mr: [
+        firstPhone
+          ? `कॉलर नंबर ${firstPhone} बद्दल कोणती काळजी घ्यावी?`
+          : "फसवणूक करणारे फोनवर वडीलधाऱ्यांना कसे घाबरवतात?",
+        "कॉलवर सिम बंद किंवा पोलीस कारवाईची धमकी दिल्यास काय करावे?",
+        "मी कॉलवर काही माहिती दिली असल्यास लगेच काय करावे?",
+      ],
+    };
+  }
+
+  if (verdict === "safe") {
+    return {
+      en: [
+        "Which details show this item looks genuine?",
+        "How should I spot if someone sends a tampered copy later?",
+        "Should I save this receipt or share confirmation with family?",
+      ],
+      hi: [
+        "किन संकेतों से पता चलता है कि यह सही और सुरक्षित है?",
+        "भविष्य में नकली कॉपी आने पर उसे कैसे पहचानूँ?",
+        "क्या मुझे इसकी रसीद या पुष्टि परिवार के साथ साझा करनी चाहिए?",
+      ],
+      mr: [
+        "हे सुरक्षित असल्याचे कोणत्या लक्षणांवरून दिसते?",
+        "भविष्यात बनावट प्रत आल्यास ती कशी ओळखावी?",
+        "मी याची पावती किंवा खात्री कुटुंबासोबत जतन करावी का?",
+      ],
+    };
+  }
+
+  return {
+    en: [
+      `Why was "${rules.primaryCategory.en}" flagged here?`,
+      firstUrl
+        ? `What makes the link "${firstUrl}" risky to open?`
+        : "How can I verify this notice through official channels instead?",
+      "If someone already clicked or replied, what are the immediate steps?",
+    ],
+    hi: [
+      `यहाँ "${rules.primaryCategory.hi}" क्यों चिन्हित हुआ?`,
+      firstUrl
+        ? `लिंक "${firstUrl}" खोलना खतरनाक क्यों है?`
+        : "मैं आधिकारिक वेबसाइट या ऐप से इसकी सही जांच कैसे करूँ?",
+      "अगर किसी ने गलती से लिंक खोल दिया हो तो तुरंत क्या करें?",
+    ],
+    mr: [
+      `येथे "${rules.primaryCategory.mr}" का चिन्हांकित झाले?`,
+      firstUrl
+        ? `लिंक "${firstUrl}" उघडणे धोकादायक का आहे?`
+        : "मी अधिकृत अ‍ॅप किंवा वेबसाइटवरून याची खात्री कशी करू?",
+      "जर कोणी चुकून लिंक उघडली असेल तर लगेच काय करावे?",
+    ],
+  };
+}
+
 export function buildDeterministicFallbackVerdict(params: {
+  source: ThreatSource;
   rules: RuleEngineResult;
   intel: ThreatIntelResult;
   entities: ExtractedEntities;
 }): Stage4Verdict {
-  const { rules, intel, entities } = params;
+  const { source, rules, intel, entities } = params;
   const combinedScore = Math.min(
     100,
     Math.max(
@@ -162,6 +316,12 @@ export function buildDeterministicFallbackVerdict(params: {
     ruleSignals: combinedSignals,
     explanation,
     recommendedActions,
+    followUpQuestions: buildContextualFallbackFollowUps({
+      source,
+      verdict,
+      entities,
+      rules,
+    }),
     usedFallback: true,
     provider: "deterministic-fallback",
   };
@@ -179,6 +339,7 @@ export async function runGeminiMultimodalStage(params: {
 }): Promise<Stage4Verdict> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const fallback = buildDeterministicFallbackVerdict({
+    source: params.source,
     rules: params.rules,
     intel: params.intel,
     entities: params.entities,
@@ -197,6 +358,7 @@ export async function runGeminiMultimodalStage(params: {
       "Evaluate Indian consumer scams rigorously: Digital Arrest (CBI/TRAI/Police/Customs), fake MSEDCL/BESCOM electricity disconnection, AnyDesk/TeamViewer/APK KYC traps, phishing URLs, and 140 vs 1600 phone series impersonation.",
       "IMPORTANT UPI QR RULE: Distinguish genuine personal/merchant receive QRs from scams! A standard Google Pay / PhonePe / Paytm receive QR (`upi://pay?pa=...&pn=...` with NO pre-filled debit amount `am`, NO reward/cashback/prize/refund/KYC lure, and NO suspicious URL) is NORMAL and SAFE (set verdict='safe', aiScore=5 to 15, just advising the user to verify the recipient name before paying). Only score high/scam when there is a pre-filled `am`, cashback/prize/refund lure text, non-INR currency, impersonation, or a malicious website URL.",
       "Return calm, protective, easy-to-understand explanations for elderly Indian parents simultaneously in English (en), Hindi (hi), and Marathi (mr).",
+      "CRITICAL DYNAMIC FOLLOW-UPS: Generate exactly 3 short, natural followUpQuestions (in en, hi, mr) strictly tailored to WHAT the user just submitted (mention the specific institution, payee name, domain, caller, or document detail—e.g. a genuine college fee receipt should ask about UTR verification/saving records; an electricity PDF should ask how to verify consumer ID via official Mahavitaran/BESCOM; a courier QR should ask about payee name or locked amount). NEVER output generic static templates unrelated to the analyzed content.",
       "NEVER ask for OTP, UPI PIN, Aadhaar, or banking passwords in your guidance.",
     ].join("\n");
 
@@ -244,17 +406,22 @@ export async function runGeminiMultimodalStage(params: {
     }
 
     const MODEL_ATTEMPTS: Array<{
-      model: "gemini-3.5-flash-lite" | "gemini-3.5-flash";
+      model:
+        | "gemini-3.5-flash-lite"
+        | "gemini-3.1-flash-lite"
+        | "gemini-3.5-flash";
       delayBeforeMs: number;
     }> = [
       { model: "gemini-3.5-flash-lite", delayBeforeMs: 0 },
-      { model: "gemini-3.5-flash-lite", delayBeforeMs: 900 },
+      { model: "gemini-3.1-flash-lite", delayBeforeMs: 300 },
       { model: "gemini-3.5-flash", delayBeforeMs: 0 },
     ];
 
     let rawJson = "";
-    let activeModel: "gemini-3.5-flash-lite" | "gemini-3.5-flash" =
-      "gemini-3.5-flash-lite";
+    let activeModel:
+      | "gemini-3.5-flash-lite"
+      | "gemini-3.1-flash-lite"
+      | "gemini-3.5-flash" = "gemini-3.5-flash-lite";
 
     for (const attempt of MODEL_ATTEMPTS) {
       try {
@@ -298,6 +465,7 @@ export async function runGeminiMultimodalStage(params: {
       ruleSignals?: LocalizedText[];
       explanation?: LocalizedText;
       recommendedActions?: LocalizedText[];
+      followUpQuestions?: Partial<LocalizedStringList>;
     };
 
     const clampedAiScore = Math.max(
@@ -331,6 +499,30 @@ export async function runGeminiMultimodalStage(params: {
         )
       );
 
+    const cleanFollowUpArray = (arr: unknown, fb: string[]): string[] => {
+      if (!Array.isArray(arr)) return fb;
+      const cleaned = arr
+        .map((q) => (typeof q === "string" ? q.trim() : ""))
+        .filter(Boolean)
+        .slice(0, 3);
+      return cleaned.length > 0 ? cleaned : fb;
+    };
+
+    const followUpQuestions: LocalizedStringList = {
+      en: cleanFollowUpArray(
+        parsed.followUpQuestions?.en,
+        fallback.followUpQuestions.en
+      ),
+      hi: cleanFollowUpArray(
+        parsed.followUpQuestions?.hi,
+        fallback.followUpQuestions.hi
+      ),
+      mr: cleanFollowUpArray(
+        parsed.followUpQuestions?.mr,
+        fallback.followUpQuestions.mr
+      ),
+    };
+
     return {
       aiScore: clampedAiScore,
       verdict:
@@ -350,6 +542,7 @@ export async function runGeminiMultimodalStage(params: {
       explanation: sanitizeLocalized(parsed.explanation, fallback.explanation),
       recommendedActions:
         parsedActions.length > 0 ? parsedActions : fallback.recommendedActions,
+      followUpQuestions,
       usedFallback: false,
       provider: activeModel,
     };

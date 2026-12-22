@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -39,9 +40,17 @@ export interface AnalyzePayload {
   bypassCache?: boolean;
 }
 
-interface HelplineContextData {
+export interface HelplineContextData {
+  threatId?: string | null;
+  portalSource?: ThreatSource | "general";
   threatTitle?: string;
   threatSnippet?: string;
+  initialQuestion?: string;
+  localizedFollowUps?: {
+    en: string[];
+    hi: string[];
+    mr: string[];
+  };
 }
 
 export interface InvitePreviewData {
@@ -59,6 +68,11 @@ interface WorkspaceResponse {
   threats: ThreatEvent[];
   trustedEntities: TrustedEntity[];
   deviceTokens: DeviceToken[];
+  pushInfo?: {
+    vapidPublicKey: string | null;
+    endpoints: string[];
+    schemaPending: boolean;
+  };
 }
 
 interface UnityVaultContextValue {
@@ -85,6 +99,10 @@ interface UnityVaultContextValue {
   analyzeThreat: (
     payload: AnalyzePayload
   ) => Promise<AnalysisPipelineResult | null>;
+  shareThreatWithFamily: (
+    result: AnalysisPipelineResult,
+    userNote?: string
+  ) => Promise<string | null>;
   acknowledgeThreat: (threatId: string, note?: string) => Promise<void>;
   markThreatSafe: (threatId: string) => Promise<void>;
   confirmThreatScam: (threatId: string) => Promise<void>;
@@ -167,6 +185,10 @@ export function UnityVaultProvider({
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null
   );
 
+  // Prevent duplicate parallel /api/workspace calls (StrictMode / Realtime echo)
+  const inFlightWorkspaceRef = useRef<Promise<void> | null>(null);
+  const lastLocalMutationAtRef = useRef<number>(0);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
@@ -177,61 +199,98 @@ export function UnityVaultProvider({
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const syncPushStateFromEndpoints = useCallback(
+    async (pushInfo?: WorkspaceResponse["pushInfo"]) => {
+      const supported = isWebPushSupportedInBrowser();
+      setPushSupported(supported);
+      if (!supported) {
+        setPushPermission("unsupported");
+        setPushSubscribed(false);
+        return;
+      }
+      setPushPermission(Notification.permission);
+      if (pushInfo) {
+        if (pushInfo.vapidPublicKey) setVapidPublicKey(pushInfo.vapidPublicKey);
+        setPushSchemaPending(Boolean(pushInfo.schemaPending));
+        const endpoint = await getBrowserPushEndpoint();
+        setPushSubscribed(
+          Boolean(endpoint && pushInfo.endpoints.includes(endpoint))
+        );
+      }
+    },
+    []
+  );
+
   const refreshWorkspace = useCallback(async () => {
-    try {
-      const res = await fetch("/api/workspace", { cache: "no-store" });
-      if (res.status === 401) {
-        setProfile(null);
-        setMembers([]);
-        setThreats([]);
-        setTrustedEntities([]);
-        setDeviceTokens([]);
-        setPendingIncoming([]);
-        return;
-      }
-      const data = (await res.json()) as WorkspaceResponse & {
-        error?: string;
-        schemaPending?: boolean;
-      };
-
-      if (!res.ok) {
-        if (data.schemaPending) {
-          setSchemaPending(true);
-        } else if (data.error) {
-          showToast(data.error);
-        }
-        return;
-      }
-
-      setSchemaPending(false);
-      setProfile(data.profile);
-      setLanguageState(data.profile.preferredLang || "en");
-      setMembers(data.members);
-      setPendingIncoming(data.pendingIncoming);
-      setThreats(data.threats);
-      setTrustedEntities(data.trustedEntities);
-      setDeviceTokens(data.deviceTokens);
-
-      if (typeof window !== "undefined") {
-        const params = new URLSearchParams(window.location.search);
-        const threatParam = params.get("threat");
-        if (threatParam && data.threats.some((t) => t.id === threatParam)) {
-          setSelectedThreatId(threatParam);
-          params.delete("threat");
-          const nextUrl = params.toString()
-            ? `${window.location.pathname}?${params.toString()}`
-            : window.location.pathname;
-          window.history.replaceState({}, "", nextUrl);
-        }
-      }
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load workspace"
-      );
-    } finally {
-      setLoading(false);
+    if (inFlightWorkspaceRef.current) {
+      return inFlightWorkspaceRef.current;
     }
-  }, [showToast]);
+
+    const promise = (async () => {
+      try {
+        const res = await fetch("/api/workspace", { cache: "no-store" });
+        if (res.status === 401) {
+          setProfile(null);
+          setMembers([]);
+          setThreats([]);
+          setTrustedEntities([]);
+          setDeviceTokens([]);
+          setPendingIncoming([]);
+          if (!isAuthPage) {
+            router.replace("/login");
+          }
+          return;
+        }
+        const data = (await res.json()) as WorkspaceResponse & {
+          error?: string;
+          schemaPending?: boolean;
+        };
+
+        if (!res.ok) {
+          if (data.schemaPending) {
+            setSchemaPending(true);
+          } else if (data.error) {
+            showToast(data.error);
+          }
+          return;
+        }
+
+        setSchemaPending(false);
+        setProfile(data.profile);
+        setLanguageState(data.profile.preferredLang || "en");
+        setMembers(data.members);
+        setPendingIncoming(data.pendingIncoming);
+        setThreats(data.threats);
+        setTrustedEntities(data.trustedEntities);
+        setDeviceTokens(data.deviceTokens);
+
+        void syncPushStateFromEndpoints(data.pushInfo);
+
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const threatParam = params.get("threat");
+          if (threatParam && data.threats.some((t) => t.id === threatParam)) {
+            setSelectedThreatId(threatParam);
+            params.delete("threat");
+            const nextUrl = params.toString()
+              ? `${window.location.pathname}?${params.toString()}`
+              : window.location.pathname;
+            window.history.replaceState({}, "", nextUrl);
+          }
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : "Failed to load workspace"
+        );
+      } finally {
+        setLoading(false);
+        inFlightWorkspaceRef.current = null;
+      }
+    })();
+
+    inFlightWorkspaceRef.current = promise;
+    return promise;
+  }, [isAuthPage, router, showToast, syncPushStateFromEndpoints]);
 
   const refreshPushState = useCallback(async () => {
     const supported = isWebPushSupportedInBrowser();
@@ -267,19 +326,17 @@ export function UnityVaultProvider({
   }, []);
 
   useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker
+        .register("/sw.js", { scope: "/" })
+        .catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
     if (isAuthPage) return;
-    let active = true;
-    (async () => {
-      if (!active) return;
-      await refreshWorkspace();
-      if (active) {
-        await refreshPushState();
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [isAuthPage, refreshWorkspace, refreshPushState]);
+    void refreshWorkspace();
+  }, [isAuthPage, refreshWorkspace]);
 
   // Live Supabase Realtime subscription on threat_events (instant sync across linked devices)
   useEffect(() => {
@@ -295,6 +352,7 @@ export function UnityVaultProvider({
           table: "threat_events",
         },
         () => {
+          if (Date.now() - lastLocalMutationAtRef.current < 3500) return;
           showToast("🚨 New scam or SOS alert detected — syncing live!");
           void refreshWorkspace();
         }
@@ -307,6 +365,7 @@ export function UnityVaultProvider({
           table: "threat_events",
         },
         () => {
+          if (Date.now() - lastLocalMutationAtRef.current < 3500) return;
           void refreshWorkspace();
         }
       )
@@ -318,6 +377,7 @@ export function UnityVaultProvider({
           table: "threat_events",
         },
         () => {
+          if (Date.now() - lastLocalMutationAtRef.current < 3500) return;
           void refreshWorkspace();
         }
       )
@@ -394,6 +454,7 @@ export function UnityVaultProvider({
         }
 
         if (data.analysis.savedToDatabase) {
+          lastLocalMutationAtRef.current = Date.now();
           await refreshWorkspace();
           showToast(
             `Flagged (${data.analysis.riskScore}/100) and saved to Threat Feed.`
@@ -421,6 +482,7 @@ export function UnityVaultProvider({
       status: ThreatEvent["status"],
       note?: string
     ) => {
+      lastLocalMutationAtRef.current = Date.now();
       const res = await fetch(`/api/threats/${threatId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -454,6 +516,7 @@ export function UnityVaultProvider({
 
   const confirmThreatScam = useCallback(
     async (threatId: string) => {
+      lastLocalMutationAtRef.current = Date.now();
       const res = await fetch(`/api/threats/${threatId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -481,6 +544,7 @@ export function UnityVaultProvider({
   const deleteThreat = useCallback(
     async (threatId: string) => {
       try {
+        lastLocalMutationAtRef.current = Date.now();
         const res = await fetch(`/api/threats/${threatId}`, {
           method: "DELETE",
         });
@@ -492,14 +556,13 @@ export function UnityVaultProvider({
         setThreats((prev) => prev.filter((t) => t.id !== threatId));
         setSelectedThreatId((curr) => (curr === threatId ? null : curr));
         showToast("Alert deleted permanently.");
-        void refreshWorkspace();
         return true;
       } catch {
         showToast("Network error deleting alert.");
         return false;
       }
     },
-    [refreshWorkspace, showToast]
+    [showToast]
   );
 
   const createFamilyInvite = useCallback(
@@ -608,6 +671,7 @@ export function UnityVaultProvider({
   const triggerEmergencySos = useCallback(
     async (payload: { incidentType: string; note?: string }) => {
       try {
+        lastLocalMutationAtRef.current = Date.now();
         const res = await fetch("/api/sos", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -633,6 +697,57 @@ export function UnityVaultProvider({
       } catch {
         showToast("Network error sending SOS.");
         return { ok: false };
+      }
+    },
+    [refreshWorkspace, showToast]
+  );
+
+  const shareThreatWithFamily = useCallback(
+    async (
+      result: AnalysisPipelineResult,
+      userNote?: string
+    ): Promise<string | null> => {
+      try {
+        lastLocalMutationAtRef.current = Date.now();
+        const res = await fetch("/api/threats/share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            threatId: result.threatId,
+            source: result.source,
+            title: result.title,
+            flaggedSnippet: result.redactedSnippet,
+            riskScore: result.riskScore,
+            riskLevel: result.riskLevel,
+            scamCategory: result.scamCategory,
+            ruleSignals: result.ruleSignals,
+            explanation: result.explanation,
+            recommendedActions: result.recommendedActions,
+            indicators: result.indicators,
+            userNote,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          threatId?: string;
+          pushSummary?: { sent?: number };
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          showToast(data.error || "Could not share with family.");
+          return null;
+        }
+        await refreshWorkspace();
+        const pushed = data.pushSummary?.sent ?? 0;
+        showToast(
+          pushed > 0
+            ? `Shared with family (${pushed} alert pop-up${pushed === 1 ? "" : "s"} sent)!`
+            : "Shared in your Family Circle feed for verification."
+        );
+        return data.threatId ?? result.threatId ?? null;
+      } catch {
+        showToast("Network error sharing with family.");
+        return null;
       }
     },
     [refreshWorkspace, showToast]
@@ -805,6 +920,7 @@ export function UnityVaultProvider({
       closeHelpline,
       refreshWorkspace,
       analyzeThreat,
+      shareThreatWithFamily,
       acknowledgeThreat,
       markThreatSafe,
       confirmThreatScam,
@@ -854,6 +970,7 @@ export function UnityVaultProvider({
       closeHelpline,
       refreshWorkspace,
       analyzeThreat,
+      shareThreatWithFamily,
       acknowledgeThreat,
       markThreatSafe,
       confirmThreatScam,

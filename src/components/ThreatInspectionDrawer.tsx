@@ -46,23 +46,59 @@ export function ThreatInspectionDrawer() {
       : null;
 
   const quickNotes =
-    language === "hi"
-      ? [
-          "क्लिक या भुगतान न करें — मैं कॉल कर रहा हूँ",
-          "जांचा — यह सुरक्षित है, चिंता न करें",
-          "धोखाधड़ी की पुष्टि — नंबर ब्लॉक किया गया",
-        ]
-      : language === "mr"
+    threat.source === "qr"
+      ? language === "hi"
         ? [
-            "क्लिक किंवा पैसे देऊ नका — मी आत्ता कॉल करतो",
-            "तपासले — हे सुरक्षित आहे, काळजी करू नका",
-            "फसवणूक निश्चित — नंबर ब्लॉक केला",
+            "यह QR स्कैन न करें और UPI PIN न डालें — मैं देख रहा हूँ",
+            "दुकान का नाम सही है — यह भुगतान सुरक्षित है",
+            "नकली कैशबैक QR की पुष्टि — इसे तुरंत हटाएं",
           ]
-        : [
-            "Don't click or pay — calling you now",
-            "Checked — this looks safe",
-            "Confirmed scam — number blocked",
-          ];
+        : language === "mr"
+          ? [
+              "हा QR स्कॅन करू नका व UPI PIN टाकू नका — मी तपासतो",
+              "दुकानाचे नाव बरोबर आहे — हा व्यवहार सुरक्षित आहे",
+              "बनावट कॅशबॅक QR निश्चित — लगेच डिलीट करा",
+            ]
+          : [
+              "Do NOT enter UPI PIN on this QR — checking now",
+              "Payee name verified — safe to pay merchant",
+              "Confirmed fake QR trap — ignore & delete",
+            ]
+      : threat.source === "call"
+        ? language === "hi"
+          ? [
+              "फोन काट दें और कोई भी OTP न बताएं — मैं कॉल कर रहा हूँ",
+              "यह परिचित संपर्क है — चिंता की बात नहीं",
+              "धोखाधड़ी कॉल की पुष्टि — नंबर ब्लॉक किया गया",
+            ]
+          : language === "mr"
+            ? [
+                "फोन बंद करा आणि कोणताही OTP देऊ नका — मी आत्ता कॉल करतो",
+                "हा ओळखीचा नंबर आहे — काळजी करू नका",
+                "फसवणुकीचा कॉल निश्चित — नंबर ब्लॉक केला",
+              ]
+            : [
+                "Hang up and share nothing — calling you right now",
+                "Known safe caller — added to Trusted Whitelist",
+                "Confirmed impersonation call — number blocked",
+              ]
+        : language === "hi"
+          ? [
+              "लिंक न खोलें और AnyDesk डाउनलोड न करें — मैं कॉल कर रहा हूँ",
+              "आधिकारिक जांच सुरक्षित है — चिंता न करें",
+              "फिशिंग संदेश की पुष्टि — इसे डिलीट करें",
+            ]
+          : language === "mr"
+            ? [
+                "लिंक उघडू नका व AnyDesk घेऊ नका — मी कॉल करतो",
+                "अधिकृत तपासणी सुरक्षित आहे — काळजी करू नका",
+                "बनावट मेसेज निश्चित — ताबडतोब डिलीट करा",
+              ]
+            : [
+                "Don't tap link or install apps — calling you now",
+                "Checked via official channel — safe to keep",
+                "Confirmed phishing scam — delete & ignore",
+              ];
 
   return (
     <div
@@ -145,6 +181,8 @@ export function ThreatInspectionDrawer() {
                 onClick={() => {
                   closeThreatDrawer();
                   openHelpline({
+                    threatId: threat.id,
+                    portalSource: threat.source,
                     threatTitle: pickText(threat.title, language),
                     threatSnippet: threat.flaggedSnippet,
                   });
