@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Camera,
@@ -114,6 +114,14 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] =
     useState<AnalysisPipelineResult | null>(null);
+  const analysisResultRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToAnalysisResult = () => {
+    analysisResultRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  };
 
   const imagePreviews = useMemo(
     () =>
@@ -147,6 +155,12 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
       if (payload.source === "qr" && res.decodedQrPayload && !qrInput.trim()) {
         setQrInput(res.decodedQrPayload);
       }
+      requestAnimationFrame(() => {
+        analysisResultRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      });
     }
     return res;
   };
@@ -844,6 +858,8 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
         <CallIntelligencePanel
           language={language}
           analyzing={analyzing}
+          latestResult={analysisResult}
+          onScrollToResult={scrollToAnalysisResult}
           onRunAnalysis={runLiveAnalysis}
         />
       )}
@@ -857,7 +873,11 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
       )}
 
       {/* Live Analysis Result */}
-      {analysisResult && <AnalysisResultCard result={analysisResult} />}
+      {analysisResult && (
+        <div ref={analysisResultRef}>
+          <AnalysisResultCard result={analysisResult} />
+        </div>
+      )}
 
       {/* Alerts From This Module */}
       <section className="space-y-3">

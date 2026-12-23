@@ -92,15 +92,15 @@ async function lookupAbstractPhoneIntel(
       `https://phoneintelligence.abstractapi.com/v1/?api_key=${encodeURIComponent(
         apiKey
       )}&phone=${encodeURIComponent(digitsParam)}`,
-      { signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS) }
+      { signal: AbortSignal.timeout(1800) }
     );
 
-    if (res.status === 404 || res.status === 400) {
+    if (res.status === 404) {
       res = await fetch(
         `https://phonevalidation.abstractapi.com/v1/?api_key=${encodeURIComponent(
           apiKey
         )}&phone=${encodeURIComponent(digitsParam)}`,
-        { signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS) }
+        { signal: AbortSignal.timeout(1800) }
       );
     }
 

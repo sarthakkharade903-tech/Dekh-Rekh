@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  CheckCircle2,
   Headset,
   Loader2,
   Share2,
@@ -15,12 +16,71 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import { decodeQrFromImageFile } from "@/lib/qrImageDecode";
 import { consumePendingShareFromIdb } from "@/lib/shareInboxClient";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
-import type { ThreatSource } from "@/types/unityvault";
+import type { ThreatEvent, ThreatSource } from "@/types/unityvault";
+
+function threatEventToPipelineResult(t: ThreatEvent): AnalysisPipelineResult {
+  return {
+    decision: "flagged_threat",
+    savedToDatabase: true,
+    threatId: t.id,
+    cached: false,
+    riskScore: t.riskScore,
+    riskLevel: t.riskLevel,
+    source: t.source,
+    redactedSnippet: t.flaggedSnippet,
+    title: t.title,
+    scamCategory: t.scamCategory,
+    ruleSignals: t.ruleSignals,
+    explanation: t.explanation,
+    recommendedActions: t.recommendedActions,
+    followUpQuestions: {
+      en: [
+        `Why was "${t.title.en}" flagged (${t.riskScore}/100)?`,
+        "What safe action should I take right now?",
+        "Should I share this alert with my family?",
+      ],
+      hi: [
+        `"${t.title.hi}" क्यों चिन्हित हुआ (${t.riskScore}/100)?`,
+        "मुझे अभी कौन-सा सुरक्षित कदम उठाना चाहिए?",
+        "क्या मुझे यह अलर्ट परिवार के साथ साझा करना चाहिए?",
+      ],
+      mr: [
+        `"${t.title.mr}" का चिन्हांकित केले गेले (${t.riskScore}/100)?`,
+        "मी आत्ता कोणती सुरक्षित पावले उचलावीत?",
+        "हा अलर्ट कुटुंबासोबत शेअर करावा का?",
+      ],
+    },
+    indicators: t.indicators,
+    upiDetails: null,
+    intelSummary: {
+      providersChecked: ["share-receiver"],
+      maliciousUrlCount: 0,
+      matchedScamNumber: null,
+      urlChecks: [],
+    },
+    aiProvider: "gemini-3.5-flash-lite",
+    stages: [
+      {
+        stage: 5,
+        name: "Server Share Receiver Analysis",
+        status: "flagged",
+        detail: `Analyzed shared item directly (${t.riskScore}/100, saved to feed)`,
+      },
+    ],
+  };
+}
 
 function ShareTargetRunner() {
   const searchParams = useSearchParams();
-  const { loading, profile, analyzeThreat, openHelpline, language } =
-    useUnityVault();
+  const {
+    loading,
+    profile,
+    threats,
+    analyzeThreat,
+    openHelpline,
+    refreshWorkspace,
+    language,
+  } = useUnityVault();
 
   const [statusText, setStatusText] = useState(
     "Receiving shared WhatsApp / phone content..."
@@ -29,6 +89,10 @@ function ShareTargetRunner() {
   const [analyzing, setAnalyzing] = useState(true);
   const [result, setResult] = useState<AnalysisPipelineResult | null>(null);
   const [emptyShare, setEmptyShare] = useState(false);
+  const [serverSafeSummary, setServerSafeSummary] = useState<{
+    riskScore: number;
+    title: string;
+  } | null>(null);
 
   const startedRef = useRef(false);
 
@@ -38,6 +102,60 @@ function ShareTargetRunner() {
 
     (async () => {
       try {
+        const threatIdParam = searchParams.get("threatId");
+        const safeDecisionParam = searchParams.get("safeDecision");
+
+        // Server-fallback completed analysis path (cold-boot POST /api/share-receiver)
+        if (threatIdParam) {
+          let found = threats.find((t) => t.id === threatIdParam);
+          if (!found) {
+            const wsRes = await fetch("/api/workspace", { cache: "no-store" });
+            if (wsRes.ok) {
+              const wsData = (await wsRes.json()) as {
+                threats?: ThreatEvent[];
+              };
+              found = wsData.threats?.find((t) => t.id === threatIdParam);
+            }
+            void refreshWorkspace();
+          }
+          setAnalyzing(false);
+          if (found) {
+            const converted = threatEventToPipelineResult(found);
+            setResult(converted);
+            setStatusText(
+              "Shared item inspected — Safety Bot ready with full context."
+            );
+            openHelpline({
+              threatId: converted.threatId,
+              portalSource: converted.source,
+              threatTitle: converted.title[language] || converted.title.en,
+              threatSnippet: converted.redactedSnippet,
+              localizedFollowUps: converted.followUpQuestions,
+            });
+            return;
+          }
+          setStatusText(
+            "Shared threat flagged and saved — check your Shield Threat Alerts feed."
+          );
+          return;
+        }
+
+        if (safeDecisionParam) {
+          setAnalyzing(false);
+          const safeRisk = Number.parseInt(
+            searchParams.get("safeRisk") || "0",
+            10
+          );
+          const safeTitle =
+            searchParams.get("safeTitle") || "Shared Item Cleared Safely";
+          setServerSafeSummary({
+            riskScore: Number.isFinite(safeRisk) ? safeRisk : 0,
+            title: safeTitle,
+          });
+          setStatusText("Inspection complete — no major scam indicators found.");
+          return;
+        }
+
         const idbPayload = await consumePendingShareFromIdb();
         const urlTitle = searchParams.get("title") || "";
         const urlText = searchParams.get("text") || "";
@@ -131,7 +249,16 @@ function ShareTargetRunner() {
         setStatusText("Failed reading shared item.");
       }
     })();
-  }, [analyzeThreat, language, loading, openHelpline, profile, searchParams]);
+  }, [
+    analyzeThreat,
+    language,
+    loading,
+    openHelpline,
+    profile,
+    refreshWorkspace,
+    searchParams,
+    threats,
+  ]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-20 sm:px-6">
@@ -168,6 +295,28 @@ function ShareTargetRunner() {
         <div className="flex items-center justify-center gap-3 rounded-3xl border border-border-warm bg-surface p-8 text-sm font-bold text-indigo-brand">
           <Loader2 className="h-5 w-5 animate-spin text-saffron-brand" />
           <span>Inspecting shared content & syncing 4-portal memory...</span>
+        </div>
+      )}
+
+      {serverSafeSummary && (
+        <div className="flex items-center justify-between gap-4 rounded-3xl border border-emerald-300 bg-emerald-50 p-6 text-emerald-950">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-600" />
+            <div>
+              <div className="text-base font-extrabold">
+                {serverSafeSummary.title} ({serverSafeSummary.riskScore}/100)
+              </div>
+              <div className="text-xs opacity-85">
+                Cleared cleanly without flagging high-risk scam indicators.
+              </div>
+            </div>
+          </div>
+          <Link
+            href="/"
+            className="shrink-0 rounded-xl bg-indigo-brand px-4 py-2 text-xs font-bold text-white"
+          >
+            Open Shield
+          </Link>
         </div>
       )}
 

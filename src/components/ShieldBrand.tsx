@@ -15,40 +15,16 @@ export function ShieldBrand({
 
   return (
     <Link href={href} className="group inline-flex items-center gap-3">
-      {/* Bespoke Dekh-Rekh "Guardian Eye & Family Embrace" Emblem */}
-      <span className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-brand via-indigo-soft to-[#16133B] text-white shadow-md ring-1 ring-saffron-bright/30 transition-transform group-hover:scale-[1.04]">
-        <svg
-          viewBox="0 0 36 36"
-          fill="none"
-          aria-hidden="true"
-          className="h-7 w-7"
-        >
-          {/* Outer protective family embrace arc */}
-          <path
-            d="M5.5 18C8.8 11.4 13.6 8.4 18 8.4C22.4 8.4 27.2 11.4 30.5 18"
-            stroke="#F59E0B"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M8.5 21.5C11.4 25.8 14.6 27.6 18 27.6C21.4 27.6 24.6 25.8 27.5 21.5"
-            stroke="#FFFFFF"
-            strokeOpacity="0.92"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          />
-          {/* Watchful guardian core */}
-          <circle
-            cx="18"
-            cy="18"
-            r="4.6"
-            fill="#F59E0B"
-            fillOpacity="0.22"
-            stroke="#F59E0B"
-            strokeWidth="1.9"
-          />
-          <circle cx="18" cy="18" r="2.1" fill="#FFFFFF" />
-        </svg>
+      {/* Official Dekh-Rekh Brand Emblem */}
+      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#FFFBF5] p-0.5 shadow-sm ring-1 ring-border-warm transition-transform group-hover:scale-[1.04]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/logo.png"
+          alt="Dekh-Rekh"
+          width={38}
+          height={38}
+          className="h-full w-full object-contain"
+        />
       </span>
       <div className="flex flex-col leading-none">
         <span className="text-lg font-extrabold tracking-tight text-indigo-brand">

@@ -464,7 +464,7 @@ export function UnityVaultProvider({
 
         if (data.analysis.savedToDatabase) {
           lastLocalMutationAtRef.current = Date.now();
-          await refreshWorkspace();
+          void refreshWorkspace();
           showToast(
             `Flagged (${data.analysis.riskScore}/100) and saved to Threat Feed.`
           );

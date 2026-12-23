@@ -44,10 +44,17 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
+      { url: "/logo.png", sizes: "256x256", type: "image/png" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
     apple: "/icon-192.png",
+  },
+  openGraph: {
+    title: "Dekh-Rekh — Family & Personal AI Scam Protection",
+    description:
+      "Protect yourself individually or link family members into one shared digital safety shield.",
+    images: ["/icon-512.png"],
   },
   appleWebApp: {
     capable: true,

@@ -13,6 +13,7 @@ export async function proxy(request: NextRequest) {
     pathname === "/sw.js" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/offline.html" ||
+    pathname === "/logo.png" ||
     pathname === "/badge-72.png" ||
     request.headers.get("next-router-prefetch") === "1" ||
     request.headers.get("purpose") === "prefetch"
@@ -40,7 +41,8 @@ export async function proxy(request: NextRequest) {
     if (!isPublic) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
-      loginUrl.searchParams.set("next", pathname);
+      loginUrl.search = "";
+      loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
       return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();
@@ -96,7 +98,8 @@ export async function proxy(request: NextRequest) {
   if (!hasValidUser && !isPublic) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", pathname);
+    loginUrl.search = "";
+    loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(loginUrl);
   }
 

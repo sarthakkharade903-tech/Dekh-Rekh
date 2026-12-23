@@ -417,17 +417,25 @@ export async function runGeminiMultimodalStage(params: {
       });
     }
 
+    const isBarePhoneCheck =
+      params.source === "call" &&
+      params.attachments.length === 0 &&
+      params.entities.urls.length === 0;
+
     const MODEL_ATTEMPTS: Array<{
       model:
         | "gemini-3.5-flash-lite"
         | "gemini-3.1-flash-lite"
         | "gemini-3.5-flash";
       delayBeforeMs: number;
-    }> = [
-      { model: "gemini-3.5-flash-lite", delayBeforeMs: 0 },
-      { model: "gemini-3.1-flash-lite", delayBeforeMs: 300 },
-      { model: "gemini-3.5-flash", delayBeforeMs: 0 },
-    ];
+      timeoutMs: number;
+    }> = isBarePhoneCheck
+      ? [{ model: "gemini-3.5-flash-lite", delayBeforeMs: 0, timeoutMs: 8500 }]
+      : [
+          { model: "gemini-3.5-flash-lite", delayBeforeMs: 0, timeoutMs: 22000 },
+          { model: "gemini-3.1-flash-lite", delayBeforeMs: 200, timeoutMs: 22000 },
+          { model: "gemini-3.5-flash", delayBeforeMs: 0, timeoutMs: 22000 },
+        ];
 
     let rawJson = "";
     let activeModel:
@@ -450,7 +458,7 @@ export async function runGeminiMultimodalStage(params: {
             temperature: 0.15,
             responseMimeType: "application/json",
             responseSchema: analyzerResponseSchema,
-            abortSignal: AbortSignal.timeout(22000),
+            abortSignal: AbortSignal.timeout(attempt.timeoutMs),
           },
         });
         const textOut = response.text?.trim();

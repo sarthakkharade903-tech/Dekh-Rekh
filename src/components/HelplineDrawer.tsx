@@ -860,8 +860,16 @@ export function SafetyHelplineWorkspace({
           data.messages &&
           data.messages.length > 0
         ) {
+          const ordered = [...data.messages].sort((a, b) => {
+            const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
+            const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+            if (Math.abs(tA - tB) <= 10) {
+              return (a.role === "user" ? 0 : 1) - (b.role === "user" ? 0 : 1);
+            }
+            return tA - tB;
+          });
           setTurns(
-            data.messages.map((m) => ({
+            ordered.map((m) => ({
               id: m.id,
               sender: m.role,
               text: m.content,

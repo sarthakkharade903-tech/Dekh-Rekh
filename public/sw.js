@@ -1,8 +1,9 @@
 /* Dekh-Rekh Service Worker: Share Target + Web Push + Safe Offline Fallback */
 
-const SHELL_CACHE_NAME = "dekh-rekh-shell-v2";
+const SHELL_CACHE_NAME = "dekh-rekh-shell-v3";
 const SHELL_ASSETS = [
   "/offline.html",
+  "/logo.png",
   "/icon-192.png",
   "/icon-512.png",
   "/badge-72.png",
@@ -69,16 +70,26 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 1. Intercept Android / Chrome Web Share Target POST payload
-  if (url.pathname === "/share-target" && event.request.method === "POST") {
+  // 1. Intercept Android / Chrome Web Share Target POST payload (both new & legacy endpoints)
+  if (
+    event.request.method === "POST" &&
+    (url.pathname === "/api/share-receiver" || url.pathname === "/share-target")
+  ) {
     event.respondWith(
       (async () => {
+        const destUrl = new URL("/share-target", self.location.origin);
+        destUrl.searchParams.set("pending", "1");
+
         try {
           const formData = await event.request.formData();
-          const title = String(formData.get("title") || "");
-          const text = String(formData.get("text") || "");
-          const sharedUrl = String(formData.get("url") || "");
-          const rawFiles = formData.getAll("files");
+          const title = String(formData.get("title") || "").trim();
+          const text = String(formData.get("text") || "").trim();
+          const sharedUrl = String(formData.get("url") || "").trim();
+          const rawFiles = [
+            ...formData.getAll("files"),
+            ...formData.getAll("file"),
+            ...formData.getAll("media"),
+          ];
 
           const serializedFiles = [];
           for (const item of rawFiles.slice(0, 3)) {
@@ -101,9 +112,18 @@ self.addEventListener("fetch", (event) => {
             receivedAt: Date.now(),
           });
 
-          return Response.redirect("/share-target?pending=1", 303);
+          // URL param fallback for plain text / URL shares even if IDB clears on cold launch
+          if (serializedFiles.length === 0) {
+            if (title) destUrl.searchParams.set("title", title.slice(0, 200));
+            if (text) destUrl.searchParams.set("text", text.slice(0, 900));
+            if (sharedUrl) destUrl.searchParams.set("url", sharedUrl.slice(0, 400));
+          }
+
+          return Response.redirect(destUrl.href, 303);
         } catch {
-          return Response.redirect("/share-target?error=share_read_failed", 303);
+          destUrl.searchParams.delete("pending");
+          destUrl.searchParams.set("error", "share_read_failed");
+          return Response.redirect(destUrl.href, 303);
         }
       })()
     );
@@ -176,7 +196,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/icon-192.png",
+      icon: "/logo.png",
       badge: "/badge-72.png",
       tag: payload.tag || (payload.threatId ? `threat-${payload.threatId}` : "dekh-rekh"),
       renotify: true,
