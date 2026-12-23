@@ -1,3 +1,4 @@
+import { stripSafeOtpDisclaimers } from "@/lib/threat-engine/extractors";
 import type { ExtractedEntities, ThreatSource } from "@/lib/threat-engine/types";
 
 export interface PreFilterDecision {
@@ -53,6 +54,39 @@ const FEAR_OR_SCAM_KEYWORDS = [
   "tonight",
   "24 hours",
   "ignore previous instructions",
+  // Investment, trading, IPO & prepaid task scams
+  "guaranteed return",
+  "guaranteed profit",
+  "double your money",
+  "daily profit",
+  "daily income",
+  "vip trading",
+  "vip group",
+  "stock tip",
+  "ipo allotment",
+  "upper circuit",
+  "block trade",
+  "institutional account",
+  "prepaid task",
+  "part-time job",
+  "part time job",
+  "telegram group",
+  "sebi",
+  // Fake customer care & refund desks
+  "customer care",
+  "customer support",
+  "helpline",
+  "toll free",
+  "refund desk",
+  // Digital arrest courier/isolation cues
+  "fedex",
+  "bluedart",
+  "dhl",
+  "money laundering",
+  "skype",
+  "whatsapp video",
+  "verification account",
+  "safe custody",
 ];
 
 const BENIGN_OTP_PATTERN =
@@ -116,8 +150,9 @@ export function evaluateLocalPreFilter(params: {
     };
   }
 
+  const scrubbedForDisclaimers = stripSafeOtpDisclaimers(normalized);
   const hasThreatKeyword = FEAR_OR_SCAM_KEYWORDS.some((kw) =>
-    normalized.includes(kw)
+    scrubbedForDisclaimers.includes(kw)
   );
 
   if (!hasThreatKeyword) {

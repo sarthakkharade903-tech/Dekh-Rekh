@@ -46,7 +46,9 @@ export interface UpiDetails {
 export type PhoneSeriesType =
   | "140-promo"
   | "1600-financial"
+  | "1800-tollfree"
   | "10-digit-mobile"
+  | "international"
   | "unknown";
 
 export interface ExtractedEntities {

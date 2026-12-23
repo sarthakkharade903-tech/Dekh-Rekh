@@ -1,3 +1,8 @@
+import { stripSafeOtpDisclaimers } from "@/lib/threat-engine/extractors";
+import {
+  findVerifiedHelplineMatch,
+  isOfficialVerifiedNumber,
+} from "@/lib/verifiedHelplines";
 import type {
   ExtractedEntities,
   RuleEngineResult,
@@ -137,29 +142,34 @@ export function runDeterministicRules(params: {
     });
   }
 
-  // 3. Digital Arrest / Law-Enforcement Impersonation
+  // 3. Digital Arrest / Law-Enforcement & Courier-Seizure Impersonation
   const hasArrestAuthority =
-    /\b(digital arrest|cbi|ncb|narcotics|trai|ed officer|cyber police|supreme court|customs officer|parcel seized)\b/i.test(
+    /\b(digital arrest|cbi|ncb|narcotics|trai|ed officer|enforcement directorate|cyber police|mumbai police|delhi police|supreme court|customs officer|parcel seized|fedex|bluedart|dhl)\b/i.test(
       lower
     );
   const hasCoercion =
-    /\b(arrest|warrant|sim\s*(will be\s*)?(blocked|deactivated|disconnected)|stay on (video )?call|do not (tell|inform)|transfer.*clearance|verification fund)\b/i.test(
+    /\b(arrest|warrant|fir|pmla|money laundering|illegal parcel|drugs|sim\s*(will be\s*)?(blocked|deactivated|disconnected)|stay on (video |skype |whatsapp )?call|closed room|do not (tell|inform|disconnect)|skype|whatsapp video|transfer.*clearance|verification (fund|account)|safe custody)\b/i.test(
       lower
     );
+  const hasForeignOrMobileForAuthority =
+    entities.seriesFlags.includes("international") ||
+    entities.seriesFlags.includes("10-digit-mobile");
   if (hasArrestAuthority && (hasCoercion || lower.includes("digital arrest"))) {
     hits.push({
       id: "digital-arrest",
-      points: 50,
-      floor: 76,
+      points: hasForeignOrMobileForAuthority ? 58 : 50,
+      floor: hasForeignOrMobileForAuthority ? 82 : 76,
       category: {
         en: "Digital Arrest / Authority Impersonation",
         hi: "डिजिटल अरेस्ट / सरकारी अधिकारी नकल",
         mr: "डिजिटल अरेस्ट / सरकारी अधिकारी बतावणी",
       },
       signal: {
-        en: "Impersonates police, CBI, TRAI, or customs with coercion/arrest threat",
-        hi: "पुलिस, CBI, TRAI या कस्टम्स के नाम पर गिरफ्तारी या नंबर बंद करने की धमकी",
-        mr: "पोलीस, CBI, TRAI किंवा कस्टम्सच्या नावाने अटक किंवा सिम बंद करण्याची धमकी",
+        en: hasForeignOrMobileForAuthority
+          ? "Impersonates police, CBI, TRAI, or courier customs using a non-official/VoIP number with video-call isolation or arrest threat"
+          : "Impersonates police, CBI, TRAI, or courier customs with video-call isolation, verification-transfer, or arrest threat",
+        hi: "पुलिस, CBI, TRAI या कूरियर कस्टम्स बनकर वीडियो कॉल, खाते में जांच-राशि या गिरफ्तारी की धमकी",
+        mr: "पोलीस, CBI, TRAI किंवा कुरिअर कस्टम्सच्या नावाने व्हिडिओ कॉल, तपासणीसाठी पैसे किंवा अटकेची धमकी",
       },
     });
   } else if (hasArrestAuthority) {
@@ -232,13 +242,14 @@ export function runDeterministicRules(params: {
     });
   }
 
-  // 6. Asks for OTP / UPI PIN / CVV / Secrecy
+  // 6. Asks for OTP / UPI PIN / CVV / Secrecy (ignore standard "never share OTP" bank disclaimers)
+  const lowerWithoutSafeOtpDisclaimer = stripSafeOtpDisclaimers(lower);
   const asksSensitiveCredential =
     /\b(share|send|tell|enter|forward|confirm)\b.{0,28}\b(otp|upi pin|mpin|cvv|atm pin|passcode)\b/i.test(
-      lower
+      lowerWithoutSafeOtpDisclaimer
     ) ||
     /\b(otp|upi pin|mpin|cvv)\b.{0,25}\b(share|send|tell|verify)\b/i.test(
-      lower
+      lowerWithoutSafeOtpDisclaimer
     );
   if (asksSensitiveCredential) {
     hits.push({
@@ -534,6 +545,78 @@ export function runDeterministicRules(params: {
     });
   }
 
+  // 13. Investment, Fake Stock / IPO Trading & Prepaid Task-Job Scams
+  const hasInvestmentContext =
+    /\b(stock|share market|nifty|banknifty|ipo|demat|trading|sebi|forex|crypto|block trade|upper circuit|institutional account|part[\s-]?time job|prepaid task|youtube like|google review task)\b/i.test(
+      lower
+    );
+  const hasUnrealisticLure =
+    /\b(guaranteed (return|profit|income)|double (your )?money|100%\s*(profit|safe|accuracy)|daily\s*(profit|income|return|\d+%)|weekly\s*\d+%|vip\s*(trading|stock|signal)?\s*group|mentor|professor|join\s*(our\s*)?(telegram|whatsapp)\s*(group|channel)|earn\s*(rs\.?|₹|inr)?\s*\d{3,5}\s*(per day|daily)|prepaid\s*task|deposit\s*to\s*(unlock|withdraw))\b/i.test(
+      lower
+    );
+  if (hasUnrealisticLure && (hasInvestmentContext || /\b(telegram|vip|prepaid\s*task|daily\s*(profit|income))\b/i.test(lower))) {
+    const usesPrivateChannelOrApp =
+      /\b(telegram|whatsapp|apk)\b/i.test(lower) || entities.apkNames.length > 0;
+    hits.push({
+      id: "investment-task-scam",
+      points: usesPrivateChannelOrApp ? 52 : 46,
+      floor: usesPrivateChannelOrApp ? 78 : 74,
+      category: {
+        en: "Fake Investment / Prepaid Task Scam",
+        hi: "नकली निवेश / ट्रेडिंग / टास्क स्कैम",
+        mr: "बनावट गुंतवणूक / ट्रेडिंग / टास्क फसवणूक",
+      },
+      signal: {
+        en: "Promises guaranteed returns, VIP Telegram/WhatsApp stock/IPO access, or prepaid task payouts — SEBI-registered brokers never operate via private chat groups or personal transfers",
+        hi: "गारंटीड मुनाफ़ा, VIP टेलीग्राम/व्हाट्सएप स्टॉक ग्रुप या प्रीपेड टास्क कमाई का लालच — SEBI पंजीकृत ब्रोकर ऐसे निजी ग्रुप से पैसे नहीं मांगते",
+        mr: "खात्रीशीर नफा, VIP टेलिग्राम/व्हॉट्सअ‍ॅप शेअर ग्रुप किंवा प्रीपेड टास्क कमाईचे आमिष — SEBI नोंदणीकृत ब्रोकर अशा ग्रुपवरून पैसे मागत नाहीत",
+      },
+    });
+  }
+
+  // 14. Fake Customer-Care / Refund Helpline Scam (with UK-159-style Official Safe Swap)
+  const hasCustomerCareContext =
+    /\b(customer\s*(care|support|service)|helpline|toll[\s-]?free|refund\s*(desk|department|support)|complaint\s*(number|desk)|courier\s*support)\b/i.test(
+      lower
+    );
+  const unverifiedNumbers = entities.phoneNumbers.filter(
+    (num) => !isOfficialVerifiedNumber(num)
+  );
+  const hasFakeSupportNumber =
+    unverifiedNumbers.length > 0 &&
+    (entities.seriesFlags.includes("10-digit-mobile") ||
+      entities.seriesFlags.includes("international") ||
+      entities.seriesFlags.includes("140-promo"));
+
+  if (hasCustomerCareContext && hasFakeSupportNumber) {
+    const verifiedMatch = findVerifiedHelplineMatch(combined);
+    const safeSwapTextEn = verifiedMatch
+      ? `Official ${verifiedMatch.brand}: ${verifiedMatch.officialNumbers.join(" / ")} (${verifiedMatch.officialDomain})`
+      : "Verify numbers only on the bank's official back-of-card or .co.in/.gov.in website (Cyber Helpline: 1930)";
+    const safeSwapTextHi = verifiedMatch
+      ? `आधिकारिक ${verifiedMatch.brand} नंबर: ${verifiedMatch.officialNumbers.join(" / ")} (${verifiedMatch.officialDomain})`
+      : "हमेशा बैंक कार्ड के पीछे या आधिकारिक वेबसाइट से ही नंबर जांचें (साइबर हेल्पलाइन: 1930)";
+    const safeSwapTextMr = verifiedMatch
+      ? `अधिकृत ${verifiedMatch.brand} नंबर: ${verifiedMatch.officialNumbers.join(" / ")} (${verifiedMatch.officialDomain})`
+      : "नेहमी बँक कार्डच्या मागील किंवा अधिकृत वेबसाइटवरील नंबरच वापरा (सायबर हेल्पलाइन: 1930)";
+
+    hits.push({
+      id: "fake-customer-care",
+      points: 46,
+      floor: 72,
+      category: {
+        en: "Fake Customer-Care Number Scam",
+        hi: "नकली कस्टमर-केयर नंबर जाल",
+        mr: "बनावट कस्टमर-केअर नंबर फसवणूक",
+      },
+      signal: {
+        en: `Support/refund prompt uses an unverified personal/VoIP number (${unverifiedNumbers[0]}). ${safeSwapTextEn}`,
+        hi: `कस्टमर-केयर/रिफंड के लिए अनजान निजी नंबर (${unverifiedNumbers[0]}) दिया गया है। ${safeSwapTextHi}`,
+        mr: `कस्टमर-केअर/रिफंडसाठी अनोळखी खाजगी नंबर (${unverifiedNumbers[0]}) दिला आहे. ${safeSwapTextMr}`,
+      },
+    });
+  }
+
   // False-Positive Guard for genuine bank OTPs with zero links/unknown callbacks
   const likelyBenignBankOtp =
     hits.length === 0 &&
@@ -543,14 +626,13 @@ export function runDeterministicRules(params: {
       lower
     );
 
+  hits.sort((a, b) => (b.floor ?? 0) - (a.floor ?? 0) || b.points - a.points);
+
   const rawPoints = hits.reduce((sum, h) => sum + h.points, 0);
   const hardFloor = hits.reduce((max, h) => Math.max(max, h.floor ?? 0), 0);
   const ruleScore = Math.min(100, Math.max(0, rawPoints));
 
-  const highestHit = hits.reduce<RuleHit | null>(
-    (best, h) => (!best || h.points > best.points ? h : best),
-    null
-  );
+  const highestHit = hits[0] ?? null;
 
   return {
     ruleScore,
