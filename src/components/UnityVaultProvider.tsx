@@ -49,6 +49,7 @@ export interface HelplineContextData {
   threatTitle?: string;
   threatSnippet?: string;
   initialQuestion?: string;
+  preferredMode?: "call" | "chat";
   localizedFollowUps?: {
     en: string[];
     hi: string[];

@@ -80,13 +80,17 @@ export function AnalysisResultCard({
               mr: "कमी धोका • खाजगी ठेवले",
             };
 
-  const openBotWithResult = (initialQuestion?: string) => {
+  const openBotWithResult = (
+    initialQuestion?: string,
+    preferredMode: "call" | "chat" = isFlagged ? "call" : "chat"
+  ) => {
     openHelpline({
       threatId: effectiveThreatId,
       portalSource: result.source,
       threatTitle: pickText(result.title, language),
       threatSnippet: result.redactedSnippet,
       initialQuestion,
+      preferredMode,
       localizedFollowUps: result.followUpQuestions,
     });
   };
@@ -369,16 +373,16 @@ export function AnalysisResultCard({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => openBotWithResult()}
+            onClick={() => openBotWithResult(undefined, "call")}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-saffron-brand px-4 py-2 text-xs font-extrabold text-white shadow-2xs hover:bg-saffron-bright hover:text-indigo-brand"
           >
             <Headset className="h-4 w-4" />
             <span>
               {language === "hi"
-                ? "सुरक्षा बॉट खोलें"
+                ? "सुरक्षा बॉट से बात करें"
                 : language === "mr"
-                  ? "सुरक्षा बॉट उघडा"
-                  : "Ask Safety Bot"}
+                  ? "सुरक्षा बॉटशी बोला"
+                  : "Call Safety Bot"}
             </span>
           </button>
 

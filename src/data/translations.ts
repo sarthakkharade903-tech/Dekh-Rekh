@@ -932,3 +932,202 @@ export const HELPLINE_SAMPLE_SCRIPT: Record<
     inputPlaceholder: "कोणत्याही मेसेज, कॉल, PDF किंवा QR बद्दल विचारा...",
   },
 };
+
+export const VOICE_HELPLINE_COPY: Record<
+  Language,
+  {
+    callTabLabel: string;
+    fullScreenLink: string;
+    aiIdentityNotice: string;
+    stateReady: string;
+    stateListening: string;
+    stateRecording: string;
+    stateThinking: string;
+    stateSpeaking: string;
+    tapToSpeak: string;
+    tapStopSend: string;
+    tapStopListening: string;
+    stopAudio: string;
+    endCall: string;
+    slowPaceLabel: string;
+    normalPaceLabel: string;
+    sarvamVoiceLabel: string;
+    deviceVoiceLabel: string;
+    autoSpeakLabel: string;
+    emergencyBannerBtn: string;
+    emergencyTitle: string;
+    dial1930Btn: string;
+    sendSosFamilyBtn: string;
+    sosSentSuccess: string;
+    youAskedLabel: string;
+    botRepliedLabel: string;
+    starterHeading: string;
+    generalCallBtn: string;
+    recentAlertsHeading: string;
+    sendVoiceBtn: string;
+    cancelVoiceBtn: string;
+    voiceSettingsLabel: string;
+    companionTabLabel: string;
+    historyTabLabel: string;
+    shareBtnLabel: string;
+    clearBtnLabel: string;
+    sosShortLabel: string;
+    hearExplanationBtn: string;
+    inspectAlertBtn: string;
+    contextLabel: string;
+    autoSilenceLabel: string;
+    preparingVoiceLabel: string;
+    elderlyStarters: string[];
+  }
+> = {
+  en: {
+    callTabLabel: "Voice Call",
+    fullScreenLink: "Full-Screen Call",
+    aiIdentityNotice:
+      "AI Safety Companion — Not a bank, TRAI, or police officer. Never asks for OTP, UPI PIN, or passwords.",
+    stateReady: "Connected • Tap microphone & ask your doubt",
+    stateListening: "Listening to your voice... speak naturally",
+    stateRecording: "Recording voice clip... tap again to send",
+    stateThinking: "Checking 4-portal history & preparing calm advice...",
+    stateSpeaking: "Dekh-Rekh Assistant is speaking...",
+    tapToSpeak: "Tap to Speak",
+    tapStopSend: "Stop & Send Voice",
+    tapStopListening: "Finish Speaking",
+    stopAudio: "Mute / Stop Voice",
+    endCall: "End Call",
+    slowPaceLabel: "Slow 0.88x",
+    normalPaceLabel: "Normal 1.0x",
+    sarvamVoiceLabel: "Sarvam HD Voice",
+    deviceVoiceLabel: "Device Voice (0 Credits)",
+    autoSpeakLabel: "Auto-Speak",
+    emergencyBannerBtn: "I Already Clicked / Shared OTP / Paid",
+    emergencyTitle: "Golden-Hour Emergency Help",
+    dial1930Btn: "Call 1930 Cyber Helpline",
+    sendSosFamilyBtn: "Send Urgent SOS to Family",
+    sosSentSuccess: "Urgent SOS saved & alerted to linked family!",
+    youAskedLabel: "You Asked",
+    botRepliedLabel: "Dekh-Rekh AI Reply",
+    starterHeading: "Tap To Ask Aloud",
+    generalCallBtn: "General Safety Call (New Doubt)",
+    recentAlertsHeading: "Or Call About an Existing Alert (No Re-Explaining):",
+    sendVoiceBtn: "Send Voice Question",
+    cancelVoiceBtn: "Cancel",
+    voiceSettingsLabel: "Voice Settings",
+    companionTabLabel: "Voice Companion",
+    historyTabLabel: "Alerts",
+    shareBtnLabel: "Share",
+    clearBtnLabel: "Clear",
+    sosShortLabel: "SOS 1930",
+    hearExplanationBtn: "Hear Voice Explanation",
+    inspectAlertBtn: "Inspect Full Alert",
+    contextLabel: "Context",
+    autoSilenceLabel: "Auto-send on pause",
+    preparingVoiceLabel: "Speaking voice warming up...",
+    elderlyStarters: [
+      "Someone on the phone is asking for my OTP or UPI PIN",
+      "I received an electricity bill disconnection notice",
+      "Explain the latest alert in my 4-portal timeline",
+      "I accidentally clicked a link or sent money — what should I do?",
+    ],
+  },
+  hi: {
+    callTabLabel: "वॉइस कॉल",
+    fullScreenLink: "फुल-स्क्रीन कॉल",
+    aiIdentityNotice:
+      "AI सुरक्षा सहायक — मैं कोई बैंक या पुलिस अधिकारी नहीं हूँ और कभी OTP, UPI PIN या पासवर्ड नहीं माँगूँगा।",
+    stateReady: "कॉल जुड़ा है • माइक दबाएँ और अपना सवाल पूछें",
+    stateListening: "आपकी आवाज़ सुन रहा हूँ... आराम से बोलें",
+    stateRecording: "आवाज़ रिकॉर्ड हो रही है... भेजने के लिए फिर दबाएँ",
+    stateThinking: "4-पोर्टल इतिहास देखकर आसान सलाह तैयार कर रहा हूँ...",
+    stateSpeaking: "Dekh-Rekh सहायक बोल रहा है...",
+    tapToSpeak: "बोलने के लिए दबाएँ",
+    tapStopSend: "रुकें व आवाज़ भेजें",
+    tapStopListening: "बोलना पूरा हुआ",
+    stopAudio: "आवाज़ बंद करें",
+    endCall: "कॉल समाप्त",
+    slowPaceLabel: "धीमा 0.88x",
+    normalPaceLabel: "सामान्य 1.0x",
+    sarvamVoiceLabel: "Sarvam HD आवाज़",
+    deviceVoiceLabel: "फ़ोन आवाज़ (0 क्रेडिट)",
+    autoSpeakLabel: "ऑटो-बोलें",
+    emergencyBannerBtn: "मैंने गलती से लिंक खोला / OTP या पैसे दिए",
+    emergencyTitle: "तुरंत गोल्डन-ऑवर सहायता",
+    dial1930Btn: "1930 साइबर हेल्पलाइन कॉल",
+    sendSosFamilyBtn: "परिवार को तुरंत SOS भेजें",
+    sosSentSuccess: "परिवार को आपातकालीन SOS भेज दिया गया है!",
+    youAskedLabel: "आपने पूछा",
+    botRepliedLabel: "Dekh-Rekh AI सलाह",
+    starterHeading: "तुरंत पूछने के लिए चुनें",
+    generalCallBtn: "सामान्य सुरक्षा कॉल (नया सवाल)",
+    recentAlertsHeading: "या किसी पुराने अलर्ट पर सीधे बात करें:",
+    sendVoiceBtn: "आवाज़ भेजें",
+    cancelVoiceBtn: "रद्द करें",
+    voiceSettingsLabel: "आवाज़ सेटिंग्स",
+    companionTabLabel: "वॉइस साथी",
+    historyTabLabel: "अलर्ट्स",
+    shareBtnLabel: "शेयर",
+    clearBtnLabel: "साफ़ करें",
+    sosShortLabel: "SOS 1930",
+    hearExplanationBtn: "आवाज़ में सुनें",
+    inspectAlertBtn: "पूरा अलर्ट देखें",
+    contextLabel: "संदर्भ",
+    autoSilenceLabel: "रुकने पर ऑटो-भेजें",
+    preparingVoiceLabel: "आवाज़ तैयार हो रही है...",
+    elderlyStarters: [
+      "फोन पर कोई मुझसे OTP या UPI PIN पूछ रहा है",
+      "मुझे आज रात बिजली कटने का संदेश या PDF मिला है",
+      "मेरे 4-पोर्टल इतिहास का सबसे नया अलर्ट समझाएं",
+      "मैंने गलती से लिंक पर क्लिक कर दिया या पैसे भेज दिए — तुरंत क्या करूँ?",
+    ],
+  },
+  mr: {
+    callTabLabel: "व्हॉइस कॉल",
+    fullScreenLink: "फुल-स्क्रीन कॉल",
+    aiIdentityNotice:
+      "AI सुरक्षा सहाय्यक — मी बँक किंवा पोलीस अधिकारी नाही व कधीही OTP, UPI PIN किंवा पासवर्ड मागणार नाही.",
+    stateReady: "कॉल जोडला आहे • माइक दाबा आणि शंका विचारा",
+    stateListening: "तुमचा आवाज ऐकत आहे... शांतपणे बोला",
+    stateRecording: "आवाज रेकॉर्ड होत आहे... पाठवण्यासाठी पुन्हा दाबा",
+    stateThinking: "४-पोर्टल इतिहास पाहून सोपा सल्ला तयार करत आहे...",
+    stateSpeaking: "Dekh-Rekh सहाय्यक बोलत आहे...",
+    tapToSpeak: "बोलण्यासाठी दाबा",
+    tapStopSend: "थांबवा व आवाज पाठवा",
+    tapStopListening: "बोलणे पूर्ण झाले",
+    stopAudio: "आवाज थांबवा",
+    endCall: "कॉल बंद करा",
+    slowPaceLabel: "हळू ०.८८x",
+    normalPaceLabel: "सामान्य १.०x",
+    sarvamVoiceLabel: "Sarvam HD आवाज",
+    deviceVoiceLabel: "डिव्हाइस आवाज (0 क्रेडिट)",
+    autoSpeakLabel: "ऑटो-बोलणे",
+    emergencyBannerBtn: "मी चुकून लिंक उघडली / OTP किंवा पैसे दिले",
+    emergencyTitle: "तातडीची गोल्डन-अवर मदत",
+    dial1930Btn: "१९३० सायबर हेल्पलाइन कॉल",
+    sendSosFamilyBtn: "कुटुंबाला तातडीचा SOS पाठवा",
+    sosSentSuccess: "कुटुंबाला तातडीचा SOS अलर्ट पाठवला आहे!",
+    youAskedLabel: "तुम्ही विचारले",
+    botRepliedLabel: "Dekh-Rekh AI सल्ला",
+    starterHeading: "लगेच विचारण्यासाठी निवडा",
+    generalCallBtn: "सामान्य सुरक्षा कॉल (नवीन शंका)",
+    recentAlertsHeading: "किंवा मागील अलर्टबद्दल थेट बोला:",
+    sendVoiceBtn: "आवाज पाठवा",
+    cancelVoiceBtn: "रद्द करा",
+    voiceSettingsLabel: "आवाज सेटिंग्ज",
+    companionTabLabel: "व्हॉइस सोबती",
+    historyTabLabel: "अलर्ट्स",
+    shareBtnLabel: "शेअर",
+    clearBtnLabel: "साफ करा",
+    sosShortLabel: "SOS १९३०",
+    hearExplanationBtn: "आवाजात स्पष्टीकरण ऐका",
+    inspectAlertBtn: "संपूर्ण अलर्ट पहा",
+    contextLabel: "संदर्भ",
+    autoSilenceLabel: "थांबल्यावर आपोआप पाठवा",
+    preparingVoiceLabel: "आवाज तयार होत आहे...",
+    elderlyStarters: [
+      "फोनवरून कोणीतरी माझा OTP किंवा UPI PIN मागत आहे",
+      "मला वीज बिल कट होण्याचा मेसेज किंवा PDF आला आहे",
+      "माझ्या ४-पोर्टल इतिहासातील सर्वात नवीन अलर्ट समजावून सांगा",
+      "मी चुकून लिंकवर क्लिक केले किंवा पैसे पाठवले — लगेच काय करावे?",
+    ],
+  },
+};

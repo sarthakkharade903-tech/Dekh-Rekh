@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -19,6 +20,7 @@ const INCIDENT_OPTIONS = [
 ];
 
 export function Emergency1930Corner() {
+  const pathname = usePathname();
   const { language, triggerEmergencySos } = useUnityVault();
   const [open, setOpen] = useState(false);
   const [incidentType, setIncidentType] = useState("sent_money");
@@ -27,6 +29,10 @@ export function Emergency1930Corner() {
   const [sosSentInfo, setSosSentInfo] = useState<{ sentCount: number } | null>(
     null
   );
+
+  if (pathname.startsWith("/helpline")) {
+    return null;
+  }
 
   const handleTriggerSos = async () => {
     setSendingSos(true);

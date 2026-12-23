@@ -179,12 +179,20 @@ export function ThreatInspectionDrawer() {
               <button
                 type="button"
                 onClick={() => {
+                  const titleText = pickText(threat.title, language);
                   closeThreatDrawer();
                   openHelpline({
                     threatId: threat.id,
                     portalSource: threat.source,
-                    threatTitle: pickText(threat.title, language),
+                    threatTitle: titleText,
                     threatSnippet: threat.flaggedSnippet,
+                    preferredMode: "call",
+                    initialQuestion:
+                      language === "hi"
+                        ? `"${titleText}" क्यों खतरनाक है और मुझे अभी क्या करना चाहिए?`
+                        : language === "mr"
+                          ? `"${titleText}" का धोकादायक आहे आणि मी आता काय करावे?`
+                          : `Explain why "${titleText}" is flagged and what I should do safely.`,
                   });
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-brand hover:text-saffron-brand"

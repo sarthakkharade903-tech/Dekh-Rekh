@@ -61,7 +61,7 @@ export async function GET() {
           "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
         )
         .order("created_at", { ascending: false })
-        .limit(50),
+        .limit(150),
       supabase
         .from("trusted_entities")
         .select(

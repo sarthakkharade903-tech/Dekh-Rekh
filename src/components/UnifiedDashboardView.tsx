@@ -123,6 +123,19 @@ export function UnifiedDashboardView() {
     return true;
   });
 
+  // Group alerts by local date (YYYY-MM-DD) so calendar shows real active days cleanly
+  const activeDateCounts = new Map<string, number>();
+  for (const item of memberFilteredThreats) {
+    const dk = getLocalDateKey(item.createdAt);
+    if (dk) {
+      activeDateCounts.set(dk, (activeDateCounts.get(dk) ?? 0) + 1);
+    }
+  }
+  const activeDatesDesc = Array.from(activeDateCounts.keys()).sort((a, b) =>
+    b.localeCompare(a)
+  );
+  const latestActiveDate = activeDatesDesc[0] ?? "";
+
   const visibleThreats = memberFilteredThreats.filter((item) => {
     if (sourceFilter !== "all" && item.source !== sourceFilter) return false;
     if (onlyOpen && item.status !== "open") return false;
@@ -139,6 +152,29 @@ export function UnifiedDashboardView() {
     }
     return true;
   });
+
+  const stepCalendarDay = (deltaDays: number) => {
+    if (deltaDays < 0) {
+      if (!selectedDate) {
+        // From All Dates, jump directly to latest day with alerts (or yesterday)
+        setSelectedDate(latestActiveDate || yesterdayKey || todayKey);
+        return;
+      }
+      const prevActive = activeDatesDesc.find((d) => d < selectedDate);
+      const prevCal = shiftDateKey(selectedDate, -1);
+      setSelectedDate(prevActive && prevActive > prevCal ? prevActive : prevCal);
+      return;
+    }
+
+    // Never allow stepping forward past today into empty future days
+    if (!selectedDate) return;
+    const nextCal = shiftDateKey(selectedDate, 1);
+    if (todayKey && nextCal > todayKey) {
+      setSelectedDate(todayKey);
+    } else {
+      setSelectedDate(nextCal);
+    }
+  };
 
   const openCountBySource = (source: ThreatSource) =>
     memberFilteredThreats.filter(
@@ -489,94 +525,112 @@ export function UnifiedDashboardView() {
           </div>
         </div>
 
-        {/* Cool Day-Wise Calendar Filter Bar (All dates or shift prev/next/any date) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-warm bg-surface px-4 py-2.5 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedDate("")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                selectedDate === ""
-                  ? "bg-indigo-brand text-white"
-                  : "border border-border-warm bg-canvas text-ink-secondary hover:text-ink"
-              }`}
-            >
-              All Dates ({memberFilteredThreats.length})
-            </button>
-
-            <div className="inline-flex items-center rounded-xl border border-border-warm bg-canvas p-0.5">
+        {/* Smart Day-Wise Calendar Filter Bar */}
+        <div className="space-y-2.5 rounded-2xl border border-border-warm bg-surface px-4 py-3 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                aria-label="Previous day"
-                onClick={() =>
-                  setSelectedDate((curr) =>
-                    shiftDateKey(curr || todayKey, -1)
-                  )
-                }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface hover:text-indigo-brand"
+                onClick={() => setSelectedDate("")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+                  selectedDate === ""
+                    ? "bg-indigo-brand text-white"
+                    : "border border-border-warm bg-canvas text-ink-secondary hover:text-ink"
+                }`}
               >
-                <ChevronLeft className="h-4 w-4" />
+                All Dates ({memberFilteredThreats.length})
               </button>
 
-              <label className="relative inline-flex cursor-pointer items-center gap-2 px-2.5 py-1 text-xs font-bold text-indigo-brand hover:text-saffron-brand">
-                <Calendar className="h-3.5 w-3.5 text-saffron-brand" />
-                <span>
-                  {selectedDate
-                    ? formatCalendarBadge(selectedDate, todayKey, yesterdayKey)
-                    : todayKey
-                      ? `Jump to Date (${formatCalendarBadge(todayKey, todayKey, yesterdayKey)})`
-                      : "Jump to Date"}
-                </span>
-                <input
-                  type="date"
-                  value={selectedDate || todayKey}
-                  onClick={(e) => {
-                    if ("showPicker" in e.currentTarget) {
-                      try {
-                        e.currentTarget.showPicker();
-                      } catch {
-                        // Fallback to default browser date input behavior
-                      }
-                    }
-                  }}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  aria-label="Choose calendar date"
-                />
-              </label>
+              <div className="inline-flex items-center rounded-xl border border-border-warm bg-canvas p-0.5">
+                <button
+                  type="button"
+                  aria-label="Previous day"
+                  onClick={() => stepCalendarDay(-1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface hover:text-indigo-brand"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
 
-              <button
-                type="button"
-                aria-label="Next day"
-                onClick={() =>
-                  setSelectedDate((curr) =>
-                    shiftDateKey(curr || todayKey, 1)
-                  )
-                }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface hover:text-indigo-brand"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+                <label className="relative inline-flex cursor-pointer items-center gap-2 px-2.5 py-1 text-xs font-bold text-indigo-brand hover:text-saffron-brand">
+                  <Calendar className="h-3.5 w-3.5 text-saffron-brand" />
+                  <span>
+                    {selectedDate
+                      ? formatCalendarBadge(
+                          selectedDate,
+                          todayKey,
+                          yesterdayKey
+                        )
+                      : "Pick Any Date"}
+                  </span>
+                  <input
+                    type="date"
+                    max={todayKey || undefined}
+                    value={selectedDate || todayKey}
+                    onChange={(e) => {
+                      if (e.target.value) setSelectedDate(e.target.value);
+                    }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    aria-label="Choose calendar date"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  aria-label="Next day"
+                  disabled={!selectedDate || (Boolean(todayKey) && selectedDate >= todayKey)}
+                  onClick={() => stepCalendarDay(1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface hover:text-indigo-brand disabled:opacity-35"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+
+              {todayKey && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(todayKey)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+                    selectedDate === todayKey
+                      ? "bg-saffron-brand text-white"
+                      : "border border-saffron-brand/40 bg-saffron-tint/60 text-amber-950 hover:bg-saffron-tint"
+                  }`}
+                >
+                  Today ({activeDateCounts.get(todayKey) ?? 0})
+                </button>
+              )}
             </div>
 
-            {todayKey && selectedDate !== todayKey && (
-              <button
-                type="button"
-                onClick={() => setSelectedDate(todayKey)}
-                className="rounded-xl border border-saffron-brand/40 bg-saffron-tint/60 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-saffron-tint"
-              >
-                Today
-              </button>
-            )}
+            <span className="text-xs font-semibold text-ink-muted">
+              Showing {visibleThreats.length}{" "}
+              {visibleThreats.length === 1 ? "alert" : "alerts"}
+              {selectedDate
+                ? ` on ${formatCalendarBadge(selectedDate, todayKey, yesterdayKey)}`
+                : " across all dates"}
+            </span>
           </div>
 
-          <span className="text-xs font-semibold text-ink-muted">
-            Showing {visibleThreats.length}{" "}
-            {visibleThreats.length === 1 ? "alert" : "alerts"}
-            {selectedDate
-              ? ` on ${formatCalendarBadge(selectedDate, todayKey, yesterdayKey)}`
-              : ""}
-          </span>
+          {activeDatesDesc.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border-warm/60 pt-2 text-[11px]">
+              <span className="font-bold text-ink-muted">Active Days:</span>
+              {activeDatesDesc.slice(0, 5).map((dk) => (
+                <button
+                  key={dk}
+                  type="button"
+                  onClick={() =>
+                    setSelectedDate((curr) => (curr === dk ? "" : dk))
+                  }
+                  className={`rounded-lg px-2.5 py-1 font-bold transition-colors ${
+                    selectedDate === dk
+                      ? "bg-indigo-brand text-white"
+                      : "border border-border-warm bg-canvas text-ink-secondary hover:border-indigo-brand/35 hover:text-indigo-brand"
+                  }`}
+                >
+                  {formatCalendarBadge(dk, todayKey, yesterdayKey)} (
+                  {activeDateCounts.get(dk) ?? 0})
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -588,12 +642,60 @@ export function UnifiedDashboardView() {
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-tint text-indigo-brand">
               <ShieldCheck className="h-6 w-6 text-saffron-brand" />
             </span>
-            <h3 className="mt-3 text-base font-extrabold text-ink">
-              {pickText(UI_COPY.allClearTitle, language)}
-            </h3>
-            <p className="mx-auto mt-1 max-w-lg text-sm text-ink-secondary">
-              {pickText(UI_COPY.noAlertsFound, language)}
-            </p>
+            {memberFilteredThreats.length > 0 ? (
+              <>
+                <h3 className="mt-3 text-base font-extrabold text-ink">
+                  {selectedDate
+                    ? `No threats on ${formatCalendarBadge(selectedDate, todayKey, yesterdayKey)}`
+                    : "No alerts match your current filters"}
+                </h3>
+                <p className="mx-auto mt-1 max-w-lg text-sm text-ink-secondary">
+                  {memberFilteredThreats.length}{" "}
+                  {memberFilteredThreats.length === 1 ? "alert is" : "alerts are"}{" "}
+                  recorded across {activeDatesDesc.length}{" "}
+                  {activeDatesDesc.length === 1 ? "date" : "dates"} — monitoring
+                  is active.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDate("");
+                      setSourceFilter("all");
+                      setOnlyOpen(false);
+                      setQuery("");
+                    }}
+                    className="rounded-xl bg-indigo-brand px-4 py-2 text-xs font-bold text-white hover:bg-indigo-soft"
+                  >
+                    Show All Dates ({memberFilteredThreats.length})
+                  </button>
+                  {latestActiveDate && latestActiveDate !== selectedDate && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDate(latestActiveDate)}
+                      className="rounded-xl border border-saffron-brand/40 bg-saffron-tint px-4 py-2 text-xs font-bold text-amber-950 hover:bg-amber-200/70"
+                    >
+                      Jump to{" "}
+                      {formatCalendarBadge(
+                        latestActiveDate,
+                        todayKey,
+                        yesterdayKey
+                      )}{" "}
+                      ({activeDateCounts.get(latestActiveDate) ?? 0})
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="mt-3 text-base font-extrabold text-ink">
+                  {pickText(UI_COPY.allClearTitle, language)}
+                </h3>
+                <p className="mx-auto mt-1 max-w-lg text-sm text-ink-secondary">
+                  {pickText(UI_COPY.noAlertsFound, language)}
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
