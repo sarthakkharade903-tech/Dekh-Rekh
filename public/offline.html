@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#1E1B4B" />
+  <title>Dekh-Rekh — Offline Safety Shield</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #FFFBF5;
+      color: #1E1B4B;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: #FFFFFF;
+      border: 1px solid #FDE68A;
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: 0 18px 40px -24px rgba(30, 27, 75, 0.3);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: #1E1B4B;
+      color: #FFFBF5;
+      padding: 8px 14px;
+      border-radius: 14px;
+      font-weight: 800;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .badge img { width: 22px; height: 22px; border-radius: 6px; }
+    h1 { font-size: 22px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
+    p { font-size: 14px; line-height: 1.55; color: #475569; margin-bottom: 16px; }
+    .tips {
+      background: #FFF7ED;
+      border: 1px solid #FDBA74;
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #7C2D12;
+    }
+    .tips strong { display: block; margin-bottom: 6px; color: #9A3412; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      border-radius: 14px;
+      font-weight: 800;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+    }
+    .btn-sos { background: #B91C1C; color: #FFFFFF; }
+    .btn-retry { background: #1E1B4B; color: #FFFFFF; }
+    .btn-web {
+      background: #F8FAFC;
+      color: #1E1B4B;
+      border: 1px solid #CBD5E1;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .lang-note {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #64748B;
+      text-align: center;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">
+      <img src="/icon-192.png" alt="Dekh-Rekh" />
+      <span>Dekh-Rekh Offline Shield</span>
+    </div>
+
+    <h1>No Internet Connection Right Now</h1>
+    <p>
+      AI scam scanning needs an active connection, but your emergency safety
+      rules and helpline remain available offline.
+    </p>
+
+    <div class="tips">
+      <strong>Quick Safety Reminders While Offline:</strong>
+      1. NEVER share OTP, UPI PIN, or banking passwords on phone or WhatsApp.<br />
+      2. Scanning a UPI QR code ALWAYS sends money OUT—never to receive refunds.<br />
+      3. Never install AnyDesk, TeamViewer, or random <code>.apk</code> files.
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-sos" href="tel:1930">
+        Call 1930 — National Cyber Helpline
+      </a>
+      <button class="btn btn-retry" type="button" onclick="window.location.reload()">
+        Retry Connection
+      </button>
+      <a class="btn btn-web" href="https://cybercrime.gov.in" target="_blank" rel="noopener">
+        National Cyber Crime Portal (cybercrime.gov.in)
+      </a>
+    </div>
+
+    <p class="lang-note">
+      इंटरनेट बंद होने पर भी मदद के लिए <strong>1930</strong> पर कॉल करें •
+      इंटरनेट नसल्यास तातडीच्या मदतीसाठी <strong>१९३०</strong> वर कॉल करा.
+    </p>
+  </main>
+</body>
+</html>

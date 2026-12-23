@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  Download,
   Lock,
   RefreshCw,
   ScanSearch,
@@ -27,9 +28,11 @@ import { PROTECTION_MODULES } from "@/data/mockThreats";
 import {
   formatRelativeTime,
   pickText,
+  PWA_INSTALL_COPY,
   SOURCE_LABELS,
   UI_COPY,
 } from "@/data/translations";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import type { ThreatSource } from "@/types/unityvault";
 
 function getLocalDateKey(dateInput: Date | string): string {
@@ -102,6 +105,9 @@ export function UnifiedDashboardView() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [enablingPush, setEnablingPush] = useState(false);
   const [pushBannerDismissed, setPushBannerDismissed] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const { canPrompt, isIosSafari, installBusy, promptInstall } = usePwaInstall();
+  const pwaCopy = PWA_INSTALL_COPY[language];
 
   // Accounts THIS user can view/monitor (Self + anyone sharing alerts with user)
   const monitoredMembers = members.filter(
@@ -413,6 +419,42 @@ export function UnifiedDashboardView() {
                 onClick={() => setPushBannerDismissed(true)}
                 aria-label="Dismiss"
                 className="rounded-lg p-1 text-amber-900 hover:bg-white/60"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </section>
+        )}
+
+      {/* One-Click Install App Prompt (Chrome / Edge / Android / iOS Safari) */}
+      {profile &&
+        !installBannerDismissed &&
+        (canPrompt || isIosSafari) && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-brand/20 bg-indigo-tint/45 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2.5 text-indigo-brand">
+              <Download className="h-4 w-4 shrink-0 text-indigo-brand" />
+              <span>
+                <strong>{pwaCopy.bannerTitle}:</strong>{" "}
+                {isIosSafari ? pwaCopy.iosTip : pwaCopy.bannerDesc}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {canPrompt && (
+                <button
+                  type="button"
+                  disabled={installBusy}
+                  onClick={() => void promptInstall()}
+                  className="rounded-xl bg-indigo-brand px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-soft disabled:opacity-60"
+                >
+                  {installBusy ? pwaCopy.installingBtn : pwaCopy.installBtn}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setInstallBannerDismissed(true)}
+                aria-label="Dismiss"
+                className="rounded-lg p-1 text-indigo-brand hover:bg-white/70"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

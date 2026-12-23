@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   JetBrains_Mono,
   Noto_Sans_Devanagari,
@@ -9,6 +9,7 @@ import { HelplineDrawer } from "@/components/HelplineDrawer";
 import { ThreatInspectionDrawer } from "@/components/ThreatInspectionDrawer";
 import { TopNav } from "@/components/TopNav";
 import { UnityVaultProvider } from "@/components/UnityVaultProvider";
+import { getMetadataBaseUrl } from "@/lib/appUrl";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -29,13 +30,23 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "600"],
 });
 
+export const viewport: Viewport = {
+  themeColor: "#1E1B4B",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
+  metadataBase: getMetadataBaseUrl(),
   title: "Dekh-Rekh — Family & Personal AI Scam Protection",
   description:
     "Protect yourself individually or link family members into one shared digital safety shield.",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icon-192.png",
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
     apple: "/icon-192.png",
   },
   appleWebApp: {

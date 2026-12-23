@@ -1,4 +1,13 @@
-/* Dekh-Rekh Service Worker: Web Push + Android/PWA Web Share Target */
+/* Dekh-Rekh Service Worker: Share Target + Web Push + Safe Offline Fallback */
+
+const SHELL_CACHE_NAME = "dekh-rekh-shell-v2";
+const SHELL_ASSETS = [
+  "/offline.html",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/badge-72.png",
+  "/shield-icon.svg",
+];
 
 const SHARE_DB_NAME = "dekh-rekh-share-db";
 const SHARE_STORE_NAME = "pending-shares";
@@ -29,20 +38,39 @@ async function saveSharedPayloadToIdb(payload) {
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("dekh-rekh-") && k !== SHELL_CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .catch(() => {})
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (
-    url.origin === self.location.origin &&
-    url.pathname === "/share-target" &&
-    event.request.method === "POST"
-  ) {
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // 1. Intercept Android / Chrome Web Share Target POST payload
+  if (url.pathname === "/share-target" && event.request.method === "POST") {
     event.respondWith(
       (async () => {
         try {
@@ -79,6 +107,42 @@ self.addEventListener("fetch", (event) => {
         }
       })()
     );
+    return;
+  }
+
+  if (event.request.method !== "GET" || url.pathname.startsWith("/api/")) {
+    return;
+  }
+
+  // 2. Network-first for HTML navigations with private-data safety (never cache user HTML!)
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request).catch(async () => {
+        const offlineFallback = await caches.match("/offline.html");
+        return offlineFallback || Response.error();
+      })
+    );
+    return;
+  }
+
+  // 3. Cache-first for precached static shell icons & offline page only
+  if (SHELL_ASSETS.includes(url.pathname)) {
+    event.respondWith(
+      caches.match(event.request).then(
+        (cached) =>
+          cached ||
+          fetch(event.request).then((networkRes) => {
+            if (networkRes.ok) {
+              const clone = networkRes.clone();
+              void caches
+                .open(SHELL_CACHE_NAME)
+                .then((c) => c.put(event.request, clone))
+                .catch(() => {});
+            }
+            return networkRes;
+          })
+      )
+    );
   }
 });
 
@@ -113,7 +177,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(payload.title, {
       body: payload.body,
       icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      badge: "/badge-72.png",
       tag: payload.tag || (payload.threatId ? `threat-${payload.threatId}` : "dekh-rekh"),
       renotify: true,
       requireInteraction: Boolean(payload.requireInteraction),

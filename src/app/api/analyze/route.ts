@@ -4,6 +4,8 @@ import { runFiveStageThreatAnalysis } from "@/lib/threat-engine";
 import type { MediaAttachment } from "@/lib/threat-engine/types";
 import type { ThreatSource } from "@/types/unityvault";
 
+export const maxDuration = 60;
+
 const ALLOWED_SOURCES = new Set<ThreatSource>([
   "message",
   "call",

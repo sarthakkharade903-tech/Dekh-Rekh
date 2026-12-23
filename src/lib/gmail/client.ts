@@ -1,3 +1,4 @@
+import { getAppOrigin } from "@/lib/appUrl";
 import { decryptServerSecret, encryptServerSecret } from "@/lib/gmail/tokenCrypto";
 import { dispatchThreatPushNotifications } from "@/lib/pushDispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -58,22 +59,12 @@ export function getGoogleOAuthConfig(requestUrl?: string): GoogleOAuthConfig | n
 
   if (!clientId || !clientSecret) return null;
 
-  let origin = process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
-  if (requestUrl) {
-    try {
-      const parsed = new URL(requestUrl);
-      if (parsed.origin && parsed.origin !== "null") {
-        origin = parsed.origin;
-      }
-    } catch {
-      // keep fallback origin
-    }
-  }
+  const origin = getAppOrigin(requestUrl);
 
   return {
     clientId,
     clientSecret,
-    redirectUri: `${origin.replace(/\/$/, "")}/api/gmail/callback`,
+    redirectUri: `${origin}/api/gmail/callback`,
     scopes: [
       "https://www.googleapis.com/auth/gmail.readonly",
       "openid",

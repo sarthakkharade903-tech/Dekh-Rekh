@@ -43,18 +43,35 @@ function ShareTargetRunner() {
         const urlText = searchParams.get("text") || "";
         const urlLink = searchParams.get("url") || "";
 
+        const rawFiles = idbPayload?.files ?? [];
+        const textSnippets: string[] = [];
+        const mediaFiles: File[] = [];
+
+        for (const f of rawFiles) {
+          const isText =
+            f.type.startsWith("text/") ||
+            f.name.toLowerCase().endsWith(".txt");
+          if (isText) {
+            const rawText = await f.text().catch(() => "");
+            if (rawText.trim()) {
+              textSnippets.push(rawText.trim().slice(0, 6000));
+            }
+          } else {
+            mediaFiles.push(f);
+          }
+        }
+
         const combinedText = [
           idbPayload?.title || urlTitle,
           idbPayload?.text || urlText,
           idbPayload?.url || urlLink,
+          ...textSnippets,
         ]
           .filter(Boolean)
           .join("\n")
           .trim();
 
-        const files = idbPayload?.files ?? [];
-
-        if (!combinedText && files.length === 0) {
+        if (!combinedText && mediaFiles.length === 0) {
           setEmptyShare(true);
           setAnalyzing(false);
           setStatusText(
@@ -63,7 +80,7 @@ function ShareTargetRunner() {
           return;
         }
 
-        const firstImage = files.find((f) => f.type.startsWith("image/"));
+        const firstImage = mediaFiles.find((f) => f.type.startsWith("image/"));
         let decodedQr: string | undefined;
         if (firstImage) {
           setStatusText("Checking image pixels for QR or scam clues...");
@@ -79,8 +96,8 @@ function ShareTargetRunner() {
         setSharedSummary(
           [
             combinedText,
-            files.length > 0
-              ? `Attached: ${files.map((f) => f.name).join(", ")}`
+            rawFiles.length > 0
+              ? `Attached: ${rawFiles.map((f) => f.name).join(", ")}`
               : "",
           ]
             .filter(Boolean)
@@ -92,7 +109,7 @@ function ShareTargetRunner() {
           source: inferredSource,
           text: combinedText || decodedQr || "",
           qrString: decodedQr,
-          files,
+          files: mediaFiles,
         });
 
         setAnalyzing(false);

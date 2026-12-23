@@ -12,6 +12,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/") ||
     pathname === "/sw.js" ||
     pathname === "/manifest.webmanifest" ||
+    pathname === "/offline.html" ||
+    pathname === "/badge-72.png" ||
     request.headers.get("next-router-prefetch") === "1" ||
     request.headers.get("purpose") === "prefetch"
   ) {
@@ -110,6 +112,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|webmanifest)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|webmanifest)$).*)",
   ],
 };

@@ -1131,3 +1131,64 @@ export const VOICE_HELPLINE_COPY: Record<
     ],
   },
 };
+
+export const PWA_INSTALL_COPY: Record<
+  Language,
+  {
+    bannerTitle: string;
+    bannerDesc: string;
+    installBtn: string;
+    installingBtn: string;
+    installedLabel: string;
+    iosTip: string;
+    settingsTitle: string;
+    settingsDesc: string;
+    manualHint: string;
+  }
+> = {
+  en: {
+    bannerTitle: "Install Dekh-Rekh App",
+    bannerDesc:
+      "Add to Home Screen to unlock 1-tap WhatsApp → Share to Dekh-Rekh scam checks and instant push pop-ups.",
+    installBtn: "Install App",
+    installingBtn: "Installing...",
+    installedLabel: "Installed as standalone app — WhatsApp Share Sheet active.",
+    iosTip:
+      "On iPhone/iPad Safari, tap the Share icon at the bottom and choose 'Add to Home Screen'.",
+    settingsTitle: "Install Mobile & Desktop App (PWA)",
+    settingsDesc:
+      "Installing Dekh-Rekh puts the shield icon on your home screen/desktop and registers it in Android's Share menu so parents can share suspicious WhatsApp forwards straight for inspection.",
+    manualHint:
+      "If already prompted earlier, use Chrome/Edge menu (⋮) → Install Dekh-Rekh App.",
+  },
+  hi: {
+    bannerTitle: "Dekh-Rekh ऐप इंस्टॉल करें",
+    bannerDesc:
+      "होम स्क्रीन पर जोड़ें ताकि WhatsApp से सीधे Share → Dekh-Rekh करके संदेश, PDF और QR जांच सकें।",
+    installBtn: "ऐप इंस्टॉल करें",
+    installingBtn: "इंस्टॉल हो रहा है...",
+    installedLabel: "ऐप इंस्टॉल है — WhatsApp Share विकल्प सक्रिय है।",
+    iosTip:
+      "iPhone Safari में नीचे Share बटन दबाएँ और 'Add to Home Screen' चुनें।",
+    settingsTitle: "मोबाइल और डेस्कटॉप ऐप इंस्टॉल (PWA)",
+    settingsDesc:
+      "Dekh-Rekh इंस्टॉल करने से होम स्क्रीन पर शॉर्टकट आता है और Android Share मेनू में यह ऐप जुड़ जाता है, जिससे माता-पिता संदिग्ध WhatsApp संदेश सीधे जांच के लिए भेज सकते हैं।",
+    manualHint:
+      "यदि पॉप-अप न दिखे तो Chrome/Edge के मेन्यू (⋮) → Install Dekh-Rekh App चुनें।",
+  },
+  mr: {
+    bannerTitle: "Dekh-Rekh अ‍ॅप इन्स्टॉल करा",
+    bannerDesc:
+      "होम स्क्रीनवर जोडा आणि WhatsApp मधून थेट Share → Dekh-Rekh करून मेसेज, PDF व QR तपासा.",
+    installBtn: "अ‍ॅप इन्स्टॉल करा",
+    installingBtn: "इन्स्टॉल होत आहे...",
+    installedLabel: "अ‍ॅप इन्स्टॉल आहे — WhatsApp Share पर्याय सुरू आहे.",
+    iosTip:
+      "iPhone Safari मध्ये तळाशी असलेले Share बटण दाबा आणि 'Add to Home Screen' निवडा.",
+    settingsTitle: "मोबाइल आणि डेस्कटॉप अ‍ॅप इन्स्टॉल (PWA)",
+    settingsDesc:
+      "Dekh-Rekh इन्स्टॉल केल्याने होम स्क्रीनवर अ‍ॅप जोडले जाते आणि Android Share मेनूमध्ये येते, त्यामुळे संशयास्पद WhatsApp मेसेज थेट तपासता येतात.",
+    manualHint:
+      "पॉप-अप न दिसल्यास Chrome/Edge मेन्यू (⋮) → Install Dekh-Rekh App वापरा.",
+  },
+};

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { syncGmailMessagesForUser } from "@/lib/gmail/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const expectedSecret = process.env.GMAIL_PUBSUB_SECRET?.trim();

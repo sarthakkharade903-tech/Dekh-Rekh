@@ -3,6 +3,8 @@ import { synthesizeSarvamSpeech } from "@/lib/sarvamTts";
 import { createClient } from "@/lib/supabase/server";
 import type { Language } from "@/types/unityvault";
 
+export const maxDuration = 30;
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();

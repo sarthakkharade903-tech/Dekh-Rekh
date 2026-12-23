@@ -7,16 +7,24 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
   LogOut,
   Phone,
   Send,
+  Smartphone,
   User,
 } from "lucide-react";
 import { useUnityVault } from "@/components/UnityVaultProvider";
-import { LANGUAGE_LABELS, pickText, UI_COPY } from "@/data/translations";
+import {
+  LANGUAGE_LABELS,
+  pickText,
+  PWA_INSTALL_COPY,
+  UI_COPY,
+} from "@/data/translations";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { createClient } from "@/lib/supabase/client";
 import type { Language } from "@/types/unityvault";
 
@@ -43,6 +51,9 @@ export function SettingsView() {
   const [phoneInput, setPhoneInput] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const { canPrompt, isStandalone, isIosSafari, installBusy, promptInstall } =
+    usePwaInstall();
+  const pwaCopy = PWA_INSTALL_COPY[language];
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -394,6 +405,44 @@ export function SettingsView() {
               </button>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Installable PWA App & Android WhatsApp Share Sheet */}
+      <section className="rounded-3xl border border-border-warm bg-surface p-6 shadow-xs">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-1.5">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-indigo-brand">
+              <Smartphone className="h-5 w-5 text-saffron-brand" />
+              <span>{pwaCopy.settingsTitle}</span>
+            </h2>
+            <p className="max-w-2xl text-xs leading-relaxed text-ink-secondary">
+              {isStandalone
+                ? pwaCopy.installedLabel
+                : isIosSafari
+                  ? pwaCopy.iosTip
+                  : pwaCopy.settingsDesc}
+            </p>
+            {!isStandalone && !canPrompt && !isIosSafari && (
+              <p className="text-[11px] font-semibold text-indigo-brand">
+                {pwaCopy.manualHint}
+              </p>
+            )}
+          </div>
+
+          {!isStandalone && canPrompt && (
+            <button
+              type="button"
+              disabled={installBusy}
+              onClick={() => void promptInstall()}
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-indigo-brand px-4 text-xs font-extrabold text-white hover:bg-indigo-soft disabled:opacity-60"
+            >
+              <Download className="h-4 w-4 text-saffron-bright" />
+              <span>
+                {installBusy ? pwaCopy.installingBtn : pwaCopy.installBtn}
+              </span>
+            </button>
+          )}
         </div>
       </section>
     </div>

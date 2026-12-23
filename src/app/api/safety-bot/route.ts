@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { sanitizeForSpeech } from "@/lib/ttsSanitizer";
 import type { Language } from "@/types/unityvault";
 
+export const maxDuration = 60;
+
 const ALLOWED_AUDIO_MIMES = new Set([
   "audio/webm",
   "audio/mp4",
