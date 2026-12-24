@@ -40,13 +40,31 @@ export function RiskBadge({
   score?: number;
 }) {
   const { language } = useUnityVault();
-  const style = RISK_STYLES[level];
+  const isVerifiedSafe = typeof score === "number" && score < 20;
+  const style = isVerifiedSafe
+    ? {
+        badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
+        barClass: "bg-emerald-600",
+      }
+    : RISK_STYLES[level];
+  const label = isVerifiedSafe
+    ? language === "hi"
+      ? "सुरक्षित"
+      : language === "mr"
+        ? "सुरक्षित"
+        : "Verified Safe"
+    : pickText(RISK_LABELS[level], language);
+
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${style.badgeClass}`}
     >
-      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>{pickText(RISK_LABELS[level], language)}</span>
+      {isVerifiedSafe ? (
+        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+      ) : (
+        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      <span>{label}</span>
       {typeof score === "number" && (
         <span className="font-mono opacity-80">• {score}/100</span>
       )}

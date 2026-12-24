@@ -1,22 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #faf8f5;
+  --bg-canvas: #fffdf8;
   --bg-surface: #ffffff;
-  --bg-subtle: #f3efe8;
-  --border-warm: #e7e2da;
+  --bg-subtle: #fef7e6;
+  --border-warm: #efe3c8;
 
-  --brand-indigo: #1e1b4b;
-  --brand-indigo-soft: #312e81;
-  --brand-indigo-tint: #eef2ff;
+  --brand-indigo: #241447;
+  --brand-indigo-soft: #3b2173;
+  --brand-indigo-tint: #f4effc;
 
-  --brand-saffron: #d97706;
-  --brand-saffron-bright: #f59e0b;
-  --brand-saffron-tint: #fef3c7;
+  --brand-saffron: #e07a00;
+  --brand-saffron-bright: #ffb020;
+  --brand-saffron-tint: #fff3d1;
 
-  --text-primary: #1a1830;
-  --text-secondary: #5b5773;
-  --text-muted: #7e7994;
+  --text-primary: #1f1238;
+  --text-secondary: #5b4f73;
+  --text-muted: #84789c;
 }
 
 @theme inline {
@@ -54,10 +54,10 @@ body {
 
 @keyframes shield-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.25);
+    box-shadow: 0 0 0 0 rgba(224, 122, 0, 0.25);
   }
   50% {
-    box-shadow: 0 0 0 10px rgba(217, 119, 6, 0);
+    box-shadow: 0 0 0 10px rgba(224, 122, 0, 0);
   }
 }
 

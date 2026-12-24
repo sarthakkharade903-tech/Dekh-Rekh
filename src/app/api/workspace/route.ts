@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { attachSignedVaultUrls } from "@/lib/scanVaultStorage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -11,6 +12,7 @@ import type {
   ThreatSource,
   ThreatStatus,
   TrustedEntity,
+  VaultAttachment,
 } from "@/types/unityvault";
 
 export async function GET() {
@@ -58,7 +60,7 @@ export async function GET() {
       supabase
         .from("threat_events")
         .select(
-          "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
+          "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, is_private, attachments, ai_context_summary, status, family_note, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(150),
@@ -145,11 +147,57 @@ export async function GET() {
         { status: missingCol ? 503 : 500 }
       );
     }
+    let vaultSchemaPending = false;
+    type RawThreatRow = {
+      id: string;
+      user_id: string;
+      source: string;
+      title_i18n: ThreatEvent["title"];
+      flagged_snippet: string;
+      risk_score: number;
+      risk_level: string;
+      scam_category_i18n: ThreatEvent["scamCategory"];
+      rule_signals_i18n: ThreatEvent["ruleSignals"];
+      explanation_i18n: ThreatEvent["explanation"];
+      recommended_actions_i18n: ThreatEvent["recommendedActions"];
+      indicators: ThreatEvent["indicators"];
+      is_private?: boolean;
+      attachments?: VaultAttachment[];
+      ai_context_summary?: string;
+      status: string;
+      family_note?: string | null;
+      created_at: string;
+    };
+    let rawThreatRows: RawThreatRow[] = [];
+
     if (threatRes.error) {
-      return NextResponse.json(
-        { error: threatRes.error.message },
-        { status: 500 }
-      );
+      const missingVaultCol =
+        threatRes.error.code === "42703" ||
+        threatRes.error.message.includes("attachments") ||
+        threatRes.error.message.includes("is_private");
+      if (!missingVaultCol) {
+        return NextResponse.json(
+          { error: threatRes.error.message },
+          { status: 500 }
+        );
+      }
+      vaultSchemaPending = true;
+      const legacyThreats = await supabase
+        .from("threat_events")
+        .select(
+          "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, rule_signals_i18n, explanation_i18n, recommended_actions_i18n, indicators, status, family_note, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(150);
+      if (legacyThreats.error) {
+        return NextResponse.json(
+          { error: legacyThreats.error.message },
+          { status: 500 }
+        );
+      }
+      rawThreatRows = (legacyThreats.data ?? []) as unknown as RawThreatRow[];
+    } else {
+      rawThreatRows = (threatRes.data ?? []) as unknown as RawThreatRow[];
     }
     if (whitelistRes.error) {
       return NextResponse.json(
@@ -292,27 +340,34 @@ export async function GET() {
       }
     }
 
-    const threats: ThreatEvent[] = (threatRes.data ?? []).map((row) => {
-      const owner = profileMap.get(row.user_id);
-      return {
-        id: row.id,
-        memberId: row.user_id,
-        memberName: owner?.full_name || owner?.email || "Family Member",
-        source: row.source as ThreatSource,
-        title: row.title_i18n,
-        flaggedSnippet: row.flagged_snippet,
-        riskScore: row.risk_score,
-        riskLevel: row.risk_level as RiskLevel,
-        scamCategory: row.scam_category_i18n,
-        ruleSignals: row.rule_signals_i18n ?? [],
-        explanation: row.explanation_i18n,
-        recommendedActions: row.recommended_actions_i18n ?? [],
-        indicators: row.indicators ?? {},
-        status: row.status as ThreatStatus,
-        familyNote: row.family_note,
-        createdAt: row.created_at,
-      };
-    });
+    const baseThreats: ThreatEvent[] = rawThreatRows
+      .filter((row) => !(row.is_private && row.user_id !== user.id))
+      .map((row) => {
+        const owner = profileMap.get(row.user_id);
+        return {
+          id: row.id,
+          memberId: row.user_id,
+          memberName: owner?.full_name || owner?.email || "Family Member",
+          source: row.source as ThreatSource,
+          title: row.title_i18n,
+          flaggedSnippet: row.flagged_snippet,
+          riskScore: row.risk_score,
+          riskLevel: row.risk_level as RiskLevel,
+          scamCategory: row.scam_category_i18n,
+          ruleSignals: row.rule_signals_i18n ?? [],
+          explanation: row.explanation_i18n,
+          recommendedActions: row.recommended_actions_i18n ?? [],
+          indicators: row.indicators ?? {},
+          attachments: Array.isArray(row.attachments) ? row.attachments : [],
+          aiContextSummary: row.ai_context_summary || undefined,
+          isPrivate: Boolean(row.is_private),
+          status: row.status as ThreatStatus,
+          familyNote: row.family_note,
+          createdAt: row.created_at,
+        };
+      });
+
+    const threats = await attachSignedVaultUrls(baseThreats);
 
     const trustedEntities: TrustedEntity[] = (whitelistRes.data ?? []).map(
       (w) => ({
@@ -357,6 +412,7 @@ export async function GET() {
       threats,
       trustedEntities,
       deviceTokens,
+      vaultSchemaPending,
       pushInfo: {
         vapidPublicKey:
           process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null,

@@ -15,14 +15,14 @@ export const PROTECTION_MODULES: ModuleMeta[] = [
       mr: "WhatsApp, SMS, स्क्रीनशॉट व बनावट बिल PDF तपासणी",
     },
     badgeText: {
-      en: "Pre-Filter Active",
-      hi: "प्री-फ़िल्टर सक्रिय",
-      mr: "प्री-फिल्टर सक्रिय",
+      en: "Auto-Protected",
+      hi: "स्वचालित सुरक्षा",
+      mr: "स्वयंचलित सुरक्षा",
     },
     techSummary: {
-      en: "Pre-filter drops personal chats locally; inspects links, screenshots & PDFs via rules and Gemini Multimodal.",
-      hi: "प्री-फ़िल्टर निजी चैट को फोन पर ही रोकता है; केवल संदिग्ध लिंक, स्क्रीनशॉट व PDF की जांच होती है।",
-      mr: "प्री-फिल्टर खाजगी चॅट्स फोनवरच ठेवतो; फक्त संशयास्पद लिंक, स्क्रीनशॉट व PDF तपासले जातात.",
+      en: "Private personal chats stay on your phone; only suspicious messages, PDFs, or screenshots are checked.",
+      hi: "निजी चैट आपके फोन पर ही रहती हैं; केवल संदिग्ध संदेश, PDF या स्क्रीनशॉट की जांच होती है।",
+      mr: "खाजगी चॅट्स तुमच्या फोनवरच राहतात; फक्त संशयास्पद मेसेज, PDF किंवा स्क्रीनशॉट तपासले जातात.",
     },
   },
   {
@@ -39,14 +39,14 @@ export const PROTECTION_MODULES: ModuleMeta[] = [
       mr: "अनोळखी नंबर व रेकॉर्ड केलेल्या कॉलची तपासणी",
     },
     badgeText: {
-      en: "Caller Check Ready",
-      hi: "कॉलर जांच तैयार",
-      mr: "कॉलर तपासणी सज्ज",
+      en: "Caller Ready",
+      hi: "कॉल जांच तैयार",
+      mr: "कॉल तपासणी सज्ज",
     },
     techSummary: {
-      en: "Validates caller prefixes (140/1600/VoIP), screens scam numbers & analyzes uploaded call recordings.",
-      hi: "कॉलर नंबर (140/1600/VoIP) की जांच करता है और अपलोड किए गए कॉल ऑडियो को परखता है।",
-      mr: "कॉलर क्रमांक (140/1600/VoIP) तपासतो आणि अपलोड केलेल्या कॉल रेकॉर्डिंगचे विश्लेषण करतो.",
+      en: "Checks unknown caller prefixes (140 promo vs 1600 bank), fraud directories, and uploaded call audio clips.",
+      hi: "अज्ञात नंबर (140 प्रचार बनाम 1600 बैंक) और अपलोड किए गए कॉल ऑडियो की जांच करता है।",
+      mr: "अनोळखी नंबर (१४० जाहिरात विरुद्ध १६०० बँक) आणि कॉल ऑडिओ क्लिपची तपासणी करते.",
     },
   },
   {
@@ -63,14 +63,14 @@ export const PROTECTION_MODULES: ModuleMeta[] = [
       mr: "बनावट बँक ईमेल, फिशिंग लिंक व धोकादायक फाइल्स ओळखतो",
     },
     badgeText: {
-      en: "OAuth Read-Only",
-      hi: "सुरक्षित रीड-ओनली",
-      mr: "सुरक्षित रीड-ओन्ली",
+      en: "Inbox Guard",
+      hi: "इनबॉक्स सुरक्षा",
+      mr: "इनबॉक्स सुरक्षा",
     },
     techSummary: {
-      en: "Connects via Google OAuth 2.0 (gmail.readonly) + Cloud Pub/Sub for real-time phishing checks.",
-      hi: "Google OAuth 2.0 (gmail.readonly) व Pub/Sub द्वारा रीयल-टाइम फ़िशिंग जांच करता है।",
-      mr: "Google OAuth 2.0 (gmail.readonly) आणि Pub/Sub द्वारे रिअल-टाइम फिशिंग तपासणी करतो.",
+      en: "Reads verified Gmail headers securely in read-only mode so fake bank warnings and bad attachments are caught early.",
+      hi: "रीड-ओनली सुरक्षित मोड में Gmail जांचता है ताकि नकली बैंक ईमेल व खतरनाक फ़ाइलें समय पर पकड़ी जाएं।",
+      mr: "रीड-ओन्ली सुरक्षित मोडमध्ये Gmail तपासते जेणेकरून बनावट बँक ईमेल व धोकादायक फाइल्स वेळीच पकडल्या जातील.",
     },
   },
   {
@@ -87,9 +87,9 @@ export const PROTECTION_MODULES: ModuleMeta[] = [
       mr: "पेमेंट करण्यापूर्वी UPI नाव व लिंक तपासा",
     },
     badgeText: {
-      en: "Camera & Image Scan",
-      hi: "कैमरा व इमेज स्कैन",
-      mr: "कॅमेरा व इमेज स्कॅन",
+      en: "UPI Safe Check",
+      hi: "UPI सुरक्षित जांच",
+      mr: "UPI सुरक्षित तपासणी",
     },
     techSummary: {
       en: "Parses upi://pay pa/pn/am/cu fields & flags receive-money traps and malicious website URLs.",

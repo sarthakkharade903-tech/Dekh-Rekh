@@ -47,7 +47,11 @@ function LoginForm() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-110px)] max-w-md flex-col justify-center px-4 py-10">
-      <div className="rounded-3xl border border-border-warm bg-surface p-7 shadow-lg sm:p-8">
+      <div className="relative overflow-hidden rounded-3xl border border-amber-200 bg-white p-7 shadow-lg sm:p-8">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-saffron-brand via-saffron-bright to-indigo-brand"
+        />
         <div className="space-y-1.5">
           <h1 className="text-2xl font-extrabold text-indigo-brand">
             {pickText(AUTH_COPY.loginTitle, language)}

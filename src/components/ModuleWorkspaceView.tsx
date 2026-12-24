@@ -12,9 +12,9 @@ import {
   FlaskConical,
   Globe,
   Headset,
+  Info,
   Lock,
   QrCode,
-  Share2,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -26,6 +26,7 @@ import { CallIntelligencePanel } from "@/components/CallIntelligencePanel";
 import { EmailMonitoringPanel } from "@/components/EmailMonitoringPanel";
 import { QrCameraSideScanner } from "@/components/QrCameraSideScanner";
 import { RiskBadge, SourceIcon } from "@/components/RiskBadge";
+import { VaultMediaList } from "@/components/VaultMediaList";
 import {
   type AnalyzePayload,
   useUnityVault,
@@ -108,6 +109,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
   } | null>(null);
   const [cameraOpenSlug, setCameraOpenSlug] = useState<ModuleSlug | null>(null);
   const [sampleMenuSlug, setSampleMenuSlug] = useState<ModuleSlug | null>(null);
+  const [showTechInfo, setShowTechInfo] = useState(false);
   const cameraOpen = cameraOpenSlug === slug;
   const showSampleMenu = sampleMenuSlug === slug;
 
@@ -211,6 +213,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
       text: decoded || qrInput.trim() || "Inspect uploaded QR code image",
       qrString: decoded || undefined,
       files: [file],
+      saveSafeScan: true,
     });
     if (res?.decodedQrPayload) {
       setQrInput(res.decodedQrPayload);
@@ -232,6 +235,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
       source,
       text: contextText,
       files: [file],
+      saveSafeScan: true,
     });
   };
 
@@ -247,7 +251,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
     : 0;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 pb-20 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 pb-24 sm:px-6 sm:pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"
@@ -264,8 +268,8 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
               href={`/tools/${mod.slug}`}
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
                 mod.slug === slug
-                  ? "bg-indigo-brand text-white"
-                  : "border border-border-warm bg-surface text-ink-secondary hover:bg-subtle"
+                  ? "bg-indigo-brand text-white shadow-xs"
+                  : "border border-border-warm bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
               }`}
             >
               {pickText(mod.title, language)}
@@ -274,57 +278,66 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
         </div>
       </div>
 
-      {/* Module Hero */}
-      <section className="rounded-3xl bg-indigo-brand p-6 text-white shadow-lg sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-saffron-brand text-white">
-              <SourceIcon source={meta.source} className="h-7 w-7" />
-            </span>
-            <div>
-              <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-xs font-bold text-saffron-tint">
-                {pickText(meta.badgeText, language)}
+      {/* Sunlit Amber-White-Violet Module Hero */}
+      <section className="overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-white via-surface to-saffron-tint/45 shadow-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-saffron-bright via-saffron-brand to-indigo-brand" />
+        <div className="p-5 sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-indigo-brand text-saffron-bright shadow-sm">
+                <SourceIcon source={meta.source} className="h-7 w-7" />
               </span>
-              <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
-                {pickText(meta.title, language)}
-              </h1>
-              <p className="mt-1 text-sm text-indigo-100 sm:text-base">
-                {pickText(meta.subtitle, language)}
-              </p>
+              <div>
+                <span className="inline-block rounded-full border border-saffron-brand/25 bg-saffron-tint px-3 py-0.5 text-xs font-bold text-indigo-brand">
+                  {pickText(meta.badgeText, language)}
+                </span>
+                <h1 className="mt-2 text-2xl font-extrabold text-ink sm:text-3xl">
+                  {pickText(meta.title, language)}
+                </h1>
+                <p className="mt-1 text-sm text-ink-secondary sm:text-base">
+                  {pickText(meta.subtitle, language)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTechInfo((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-white px-3 py-2 text-xs font-bold text-ink-secondary shadow-2xs transition-colors hover:bg-subtle hover:text-ink"
+              >
+                <Info className="h-3.5 w-3.5 text-saffron-brand" />
+                <span>{pickText(UI_COPY.howItChecksToggle, language)}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${
+                    showTechInfo ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openHelpline({
+                    portalSource: meta.source,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-saffron-brand px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition-colors hover:bg-indigo-brand"
+              >
+                <Headset className="h-3.5 w-3.5" />
+                <span>{pickText(UI_COPY.safetyBotBtn, language)}</span>
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(slug === "message-guard" || slug === "qr-guard") && (
-              <Link
-                href="/share-target"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/20 transition-colors hover:bg-white/20"
-              >
-                <Share2 className="h-3.5 w-3.5 text-saffron-bright" />
-                <span>WhatsApp Share Inbox</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                openHelpline({
-                  portalSource: meta.source,
-                })
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-saffron-brand px-3.5 py-2 text-xs font-extrabold text-white transition-colors hover:bg-saffron-bright hover:text-indigo-brand"
-            >
-              <Headset className="h-3.5 w-3.5" />
-              <span>Ask Safety Bot</span>
-            </button>
-          </div>
+          {showTechInfo && (
+            <p className="mt-4 rounded-2xl border border-border-warm bg-white/90 px-4 py-2.5 text-xs leading-relaxed text-ink-secondary">
+              <strong className="text-indigo-brand">
+                {pickText(MODULE_WORKSPACE_COPY.architecturePrefix, language)}
+              </strong>{" "}
+              {pickText(meta.techSummary, language)}
+            </p>
+          )}
         </div>
-
-        <p className="mt-4 rounded-2xl bg-white/10 px-4 py-2.5 text-xs text-indigo-100">
-          <strong>
-            {pickText(MODULE_WORKSPACE_COPY.architecturePrefix, language)}
-          </strong>{" "}
-          {pickText(meta.techSummary, language)}
-        </p>
       </section>
 
       {/* MESSAGE GUARD — Clean Scanner + Drag & Drop / Paste (Max 3 Files) */}
@@ -351,7 +364,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                   className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
                 >
                   <FlaskConical className="h-3 w-3 text-indigo-brand" />
-                  <span>Try Sample</span>
+                  <span>{pickText(UI_COPY.examplesBtnLabel, language)}</span>
                   <ChevronDown className="h-3 w-3" />
                 </button>
 
@@ -458,6 +471,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                   text: sampleInput.trim(),
                   qrString: detectedQr,
                   files: filesToScan,
+                  saveSafeScan: true,
                 });
               }}
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-brand px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-soft disabled:opacity-55 sm:w-auto"
@@ -565,7 +579,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                   className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
                 >
                   <FlaskConical className="h-3 w-3 text-indigo-brand" />
-                  <span>Try Sample</span>
+                  <span>{pickText(UI_COPY.examplesBtnLabel, language)}</span>
                   <ChevronDown className="h-3 w-3" />
                 </button>
                 {showSampleMenu && (
@@ -896,9 +910,15 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                 key={item.id}
                 className="flex flex-col justify-between gap-3 rounded-2xl border border-border-warm bg-surface p-4 sm:flex-row sm:items-center"
               >
-                <div className="space-y-1">
+                <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <RiskBadge level={item.riskLevel} score={item.riskScore} />
+                    {item.isPrivate && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        <Lock className="h-3 w-3" />
+                        {pickText(UI_COPY.privateSafeBadge, language)}
+                      </span>
+                    )}
                     <span className="text-xs text-ink-muted">
                       {formatRelativeTime(item.createdAt, language)}
                     </span>
@@ -909,6 +929,9 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                   <p className="text-xs text-ink-secondary">
                     {pickText(item.explanation, language)}
                   </p>
+                  {item.attachments && item.attachments.length > 0 && (
+                    <VaultMediaList attachments={item.attachments} compact />
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { deleteVaultPaths } from "@/lib/scanVaultStorage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   extractEntities,
   normalizePhoneDigits,
 } from "@/lib/threat-engine/extractors";
-import type { ThreatStatus } from "@/types/unityvault";
+import type { ThreatStatus, VaultAttachment } from "@/types/unityvault";
 
 export async function PATCH(
   request: Request,
@@ -226,15 +227,36 @@ export async function DELETE(
     }
 
     // Check permission via RLS select (owner or linked active protector with consent)
-    const { data: existing, error: fetchErr } = await supabase
+    let existingRow: {
+      id: string;
+      user_id: string;
+      attachments?: VaultAttachment[];
+    } | null = null;
+
+    const richSelect = await supabase
       .from("threat_events")
-      .select("id, user_id")
+      .select("id, user_id, attachments")
       .eq("id", id)
       .maybeSingle();
 
-    if (fetchErr || !existing) {
+    if (
+      richSelect.error &&
+      (richSelect.error.code === "42703" ||
+        richSelect.error.message.includes("attachments"))
+    ) {
+      const legacySelect = await supabase
+        .from("threat_events")
+        .select("id, user_id")
+        .eq("id", id)
+        .maybeSingle();
+      existingRow = legacySelect.data;
+    } else {
+      existingRow = richSelect.data as typeof existingRow;
+    }
+
+    if (!existingRow) {
       return NextResponse.json(
-        { error: fetchErr?.message || "Alert not found" },
+        { error: richSelect.error?.message || "Alert not found" },
         { status: 404 }
       );
     }
@@ -248,6 +270,15 @@ export async function DELETE(
 
     if (delErr) {
       return NextResponse.json({ error: delErr.message }, { status: 500 });
+    }
+
+    const storagePaths = Array.isArray(existingRow.attachments)
+      ? existingRow.attachments
+          .map((a) => a.storagePath)
+          .filter((p): p is string => Boolean(p))
+      : [];
+    if (storagePaths.length > 0) {
+      await deleteVaultPaths(storagePaths);
     }
 
     return NextResponse.json({ ok: true, deletedId: id });

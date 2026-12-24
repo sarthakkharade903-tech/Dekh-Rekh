@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
-  KeyRound,
   Lock,
   Mail,
   PauseCircle,
@@ -13,7 +12,6 @@ import {
   Plus,
   Send,
   ShieldCheck,
-  Smartphone,
   Trash2,
   UserPlus,
   Users,
@@ -42,7 +40,6 @@ export function FamilyCircleView() {
     members,
     pendingIncoming,
     trustedEntities,
-    deviceTokens,
     createFamilyInvite,
     acceptFamilyInvite,
     toggleMySharing,
@@ -50,8 +47,6 @@ export function FamilyCircleView() {
     removeFamilyLink,
     addTrustedEntity,
     removeTrustedEntity,
-    generateDeviceToken,
-    deleteDeviceToken,
   } = useUnityVault();
 
   const [relationLabel, setRelationLabel] = useState("Father");
@@ -65,51 +60,54 @@ export function FamilyCircleView() {
 
   const [whitelistValue, setWhitelistValue] = useState("");
   const [whitelistLabel, setWhitelistLabel] = useState("");
-  const [deviceLabel, setDeviceLabel] = useState("");
 
   const externalLinks = members.filter((m) => !m.isSelf);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 pb-20 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-6 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-20">
       <div className="flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
+          className="inline-flex items-center gap-2 rounded-xl border border-border-warm bg-white px-3.5 py-2 text-sm font-bold text-ink-secondary shadow-2xs hover:bg-subtle hover:text-indigo-brand"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{pickText(UI_COPY.backToShield, language)}</span>
         </Link>
       </div>
 
-      {/* Header */}
-      <section className="rounded-3xl bg-gradient-to-br from-indigo-brand via-indigo-brand to-indigo-soft p-6 text-white shadow-lg sm:p-7">
+      {/* Sunlit Header */}
+      <section className="relative overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-white via-[#FFFDF6] to-saffron-tint/70 p-6 shadow-sm sm:p-7">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-saffron-brand via-saffron-bright to-indigo-brand"
+        />
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-saffron-tint">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-brand/15 bg-indigo-brand px-3 py-1 text-xs font-bold text-white">
               <Users className="h-3.5 w-3.5 text-saffron-bright" />
               <span>{pickText(UI_COPY.accountCardTitle, language)}</span>
             </span>
-            <h1 className="text-2xl font-extrabold sm:text-3xl">
+            <h1 className="text-2xl font-extrabold text-indigo-brand sm:text-3xl">
               {pickText(UI_COPY.familyPageTitle, language)}
             </h1>
-            <p className="max-w-2xl text-sm text-indigo-100">
+            <p className="max-w-2xl text-sm text-ink-secondary">
               {pickText(UI_COPY.familyPageSub, language)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs sm:min-w-60">
+          <div className="rounded-2xl border border-amber-200 bg-white/95 p-4 shadow-2xs sm:min-w-60">
             {loading || !profile ? (
               <div className="space-y-2">
-                <div className="h-4 w-28 animate-pulse rounded bg-white/25" />
-                <div className="h-3 w-44 animate-pulse rounded bg-white/15" />
+                <div className="h-4 w-28 animate-pulse rounded bg-subtle" />
+                <div className="h-3 w-44 animate-pulse rounded bg-subtle" />
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-2 text-xs font-bold text-saffron-bright">
-                  <ShieldCheck className="h-4 w-4" />
+                <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-brand">
+                  <ShieldCheck className="h-4 w-4 text-saffron-brand" />
                   <span>{profile.fullName}</span>
                 </div>
-                <div className="mt-1 truncate text-xs text-indigo-100">
+                <div className="mt-1 truncate text-xs text-ink-secondary">
                   {profile.email}
                 </div>
               </>
@@ -462,68 +460,6 @@ export function FamilyCircleView() {
                       type="button"
                       onClick={() => void removeTrustedEntity(entity.id)}
                       aria-label={`Remove ${entity.value}`}
-                      className="rounded-lg p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="rounded-3xl border border-border-warm bg-surface p-6 shadow-xs">
-            <h2 className="flex items-center gap-2 text-base font-extrabold text-indigo-brand">
-              <Smartphone className="h-5 w-5 text-saffron-brand" />
-              <span>{pickText(UI_COPY.devicePairingHeading, language)}</span>
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-              {pickText(UI_COPY.devicePairingDesc, language)}
-            </p>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                await generateDeviceToken(deviceLabel || undefined);
-                setDeviceLabel("");
-              }}
-              className="mt-4 flex gap-2"
-            >
-              <input
-                type="text"
-                value={deviceLabel}
-                onChange={(e) => setDeviceLabel(e.target.value)}
-                placeholder="Phone label (e.g. Android Phone)"
-                className="h-10 flex-1 rounded-xl border border-border-warm bg-canvas px-3 text-xs text-ink focus:border-indigo-brand focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="inline-flex h-10 items-center gap-1 rounded-xl bg-indigo-brand px-3.5 text-xs font-bold text-white hover:bg-indigo-soft"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>{pickText(UI_COPY.generateDeviceBtn, language)}</span>
-              </button>
-            </form>
-
-            {deviceTokens.length > 0 && (
-              <ul className="mt-4 space-y-2">
-                {deviceTokens.map((dt) => (
-                  <li
-                    key={dt.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-border-warm bg-canvas px-3.5 py-2.5"
-                  >
-                    <div>
-                      <div className="font-mono text-sm font-extrabold text-indigo-brand">
-                        {dt.pairingCode}
-                      </div>
-                      <div className="text-[11px] text-ink-secondary">
-                        {dt.deviceLabel}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void deleteDeviceToken(dt.id)}
-                      aria-label="Revoke device token"
                       className="rounded-lg p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

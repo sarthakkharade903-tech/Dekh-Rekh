@@ -77,6 +77,14 @@ export interface ThreatIndicators {
   attachmentName?: string;
 }
 
+export interface VaultAttachment {
+  storagePath: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  signedUrl?: string | null;
+}
+
 export interface ThreatEvent {
   id: string;
   memberId: string;
@@ -91,6 +99,9 @@ export interface ThreatEvent {
   explanation: LocalizedText;
   recommendedActions: LocalizedText[];
   indicators: ThreatIndicators;
+  attachments?: VaultAttachment[];
+  aiContextSummary?: string;
+  isPrivate?: boolean;
   status: ThreatStatus;
   familyNote?: string | null;
   createdAt: string;

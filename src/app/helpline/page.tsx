@@ -10,7 +10,7 @@ export default function HelplinePage() {
   const { language } = useUnityVault();
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-4.25rem)] w-full max-w-5xl flex-col gap-2 overflow-hidden px-2 py-2 sm:px-5 sm:py-3">
+    <div className="mx-auto flex h-[calc(100dvh-4.25rem)] w-full max-w-5xl flex-col gap-2 overflow-hidden px-2 pt-2 pb-16 sm:px-5 sm:py-3">
       <div className="flex shrink-0 items-center justify-between gap-3">
         <Link
           href="/"

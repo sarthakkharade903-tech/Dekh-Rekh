@@ -233,14 +233,14 @@ async function fetchFourPortalMemory(
   userId: string,
   compactMode = false
 ) {
-  const threatSelect = compactMode
-    ? "id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, status, created_at"
-    : "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, status, family_note, indicators, created_at";
+  const threatSelectRich = compactMode
+    ? "id, user_id, source, title_i18n, flagged_snippet, ai_context_summary, is_private, attachments, risk_score, risk_level, scam_category_i18n, status, created_at"
+    : "id, user_id, source, title_i18n, flagged_snippet, ai_context_summary, is_private, attachments, risk_score, risk_level, scam_category_i18n, status, family_note, indicators, created_at";
 
-  const [threatsRes, whitelistRes, historyRes] = await Promise.all([
+  const [initialThreatsRes, whitelistRes, historyRes] = await Promise.all([
     supabase
       .from("threat_events")
-      .select(threatSelect)
+      .select(threatSelectRich)
       .order("created_at", { ascending: false })
       .limit(25),
     supabase
@@ -255,14 +255,33 @@ async function fetchFourPortalMemory(
       .limit(compactMode ? 8 : 24),
   ]);
 
+  let threatsDataRaw = initialThreatsRes.data;
+  if (
+    initialThreatsRes.error &&
+    (initialThreatsRes.error.code === "42703" ||
+      initialThreatsRes.error.message.includes("ai_context_summary") ||
+      initialThreatsRes.error.message.includes("attachments"))
+  ) {
+    const fallbackSelect = compactMode
+      ? "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, status, created_at"
+      : "id, user_id, source, title_i18n, flagged_snippet, risk_score, risk_level, scam_category_i18n, status, family_note, indicators, created_at";
+    const fb = await supabase
+      .from("threat_events")
+      .select(fallbackSelect)
+      .order("created_at", { ascending: false })
+      .limit(25);
+    threatsDataRaw = fb.data as typeof threatsDataRaw;
+  }
+
   const schemaPending = Boolean(
     historyRes.error &&
       (historyRes.error.code === "42P01" ||
         historyRes.error.message.includes("does not exist"))
   );
 
-  const threatRows = (threatsRes.data ?? []) as unknown as Array<{
+  const threatRows = (threatsDataRaw ?? []) as unknown as Array<{
     id: string;
+    user_id: string;
     source: string;
     title_i18n: { en?: string } | null;
     scam_category_i18n: { en?: string } | null;
@@ -270,23 +289,33 @@ async function fetchFourPortalMemory(
     risk_level: string;
     status: string;
     flagged_snippet?: string | null;
+    ai_context_summary?: string | null;
+    is_private?: boolean;
+    attachments?: Array<{ fileName?: string }>;
     family_note?: string | null;
     created_at: string;
   }>;
 
-  const timeline = threatRows.map((row) => ({
-    id: row.id,
-    portal: row.source,
-    dateTimeIst: formatTimelineDateTime(row.created_at),
-    createdAt: row.created_at,
-    title: row.title_i18n?.en || "Security Event",
-    category: row.scam_category_i18n?.en || "Alert",
-    riskScore: row.risk_score,
-    riskLevel: row.risk_level,
-    status: row.status,
-    snippet: (row.flagged_snippet || "").slice(0, 140),
-    familyNote: row.family_note || null,
-  }));
+  const timeline = threatRows
+    .filter((row) => !(row.is_private && row.user_id !== userId))
+    .map((row) => ({
+      id: row.id,
+      portal: row.source,
+      dateTimeIst: formatTimelineDateTime(row.created_at),
+      createdAt: row.created_at,
+      title: row.title_i18n?.en || "Security Event",
+      category: row.scam_category_i18n?.en || "Alert",
+      riskScore: row.risk_score,
+      riskLevel: row.risk_level,
+      status: row.status,
+      isPrivate: Boolean(row.is_private),
+      aiSummary: (row.ai_context_summary || "").slice(0, 360),
+      attachmentNames: Array.isArray(row.attachments)
+        ? row.attachments.map((a) => a.fileName).filter(Boolean)
+        : [],
+      snippet: (row.ai_context_summary || row.flagged_snippet || "").slice(0, 220),
+      familyNote: row.family_note || null,
+    }));
 
   const whitelist = whitelistRes.data ?? [];
   const rawSaved = schemaPending ? [] : [...(historyRes.data ?? [])];
@@ -307,6 +336,7 @@ function buildContextAwareFallbackReply(params: {
   question: string;
   lang: Language;
   portalSource: string;
+  threatId?: string | null;
   threatTitle?: string;
   threatSnippet?: string;
   timeline: Array<{
@@ -316,12 +346,40 @@ function buildContextAwareFallbackReply(params: {
     title: string;
     riskScore: number;
     status: string;
+    aiSummary?: string;
+    snippet?: string;
+    isPrivate?: boolean;
   }>;
 }): string {
-  const { question, lang, portalSource, threatTitle, threatSnippet, timeline } =
+  const { question, lang, portalSource, threatId, threatTitle, threatSnippet, timeline } =
     params;
   const qLower = question.toLowerCase();
-  const latest = timeline[0];
+  const matchedItem =
+    (threatId ? timeline.find((t) => t.id === threatId) : undefined) ||
+    (threatTitle
+      ? timeline.find(
+          (t) => t.title.toLowerCase() === threatTitle.toLowerCase()
+        )
+      : undefined) ||
+    timeline[0];
+
+  const isLowRiskSafe =
+    matchedItem &&
+    (matchedItem.riskScore < 20 || matchedItem.status === "marked_safe") &&
+    !qLower.includes("scam") &&
+    !qLower.includes("fraud");
+
+  if (isLowRiskSafe && matchedItem) {
+    const details =
+      matchedItem.aiSummary || matchedItem.snippet || threatSnippet || "";
+    if (lang === "hi") {
+      return `यह आइटम "${matchedItem.title}" (${matchedItem.riskScore}/100) सुरक्षित पाया गया है और आपके निजी वॉल्ट में सहेजा गया है।${details ? ` विवरण: ${details.slice(0, 170)}` : ""} यदि कुछ असामान्य लगे, तो मूल प्रेषक से सीधे पुष्टि करें।`;
+    }
+    if (lang === "mr") {
+      return `हा दस्तऐवज/तपासणी "${matchedItem.title}" (${matchedItem.riskScore}/100) सुरक्षित आढळली आहे व तुमच्या खाजगी वॉल्टमध्ये जतन केली आहे.${details ? ` तपशील: ${details.slice(0, 170)}` : ""} शंका असल्यास मूळ संस्थेशी थेट खात्री करा.`;
+    }
+    return `"${matchedItem.title}" scored ${matchedItem.riskScore}/100 (Safe) and is stored privately in your vault.${details ? ` Summary: ${details.slice(0, 170)}` : ""} You can keep it safely or confirm directly with the issuing organization if anything looks edited.`;
+  }
 
   if (
     portalSource === "qr" ||
@@ -339,24 +397,16 @@ function buildContextAwareFallbackReply(params: {
     return `Important UPI rule: Scanning any payment QR and entering your UPI PIN ALWAYS sends money OUT of your bank account — nobody needs you to scan a QR to receive refunds or prizes.${threatTitle ? ` This check ("${threatTitle}") flagged risk indicators in that payload.` : ""}${snippetLine} Verify with family or wait before opening any payment app.`;
   }
 
-  if (threatTitle) {
+  if (threatTitle || matchedItem) {
+    const label = threatTitle || matchedItem?.title || "this scan";
+    const info = matchedItem?.aiSummary || threatSnippet || "";
     if (lang === "hi") {
-      return `इस सक्रिय जांच "${threatTitle}" के लिए: किसी अनजान लिंक, ऐप डाउनलोड (AnyDesk/APK), या अज्ञात नंबर पर OTP साझा न करें। आधिकारिक जांच के लिए केवल बैंक कार्ड या असली बिल पर छपे नंबर का उपयोग करें।`;
+      return `"${label}" की जांच के अनुसार: किसी अनजान लिंक, ऐप डाउनलोड या अज्ञात नंबर पर OTP साझा न करें।${info ? ` संदर्भ: ${info.slice(0, 140)}` : ""}`;
     }
     if (lang === "mr") {
-      return `या तपासणीबद्दल ("${threatTitle}"): कोणतीही अनोळखी लिंक उघडू नका, AnyDesk/APK घेऊ नका किंवा OTP सांगू नका. खात्री करण्यासाठी अधिकृत नंबर किंवा कुटुंबाची मदत घ्या.`;
+      return `"${label}" बद्दल: कोणतीही अनोळखी लिंक उघडू नका किंवा OTP सांगू नका.${info ? ` तपशील: ${info.slice(0, 140)}` : ""}`;
     }
-    return `Regarding "${threatTitle}": pause before taking action, never enter OTP/UPI PIN or install remote-access apps like AnyDesk, and double-check independently via an official app/number or with your family member.`;
-  }
-
-  if (latest && (qLower.includes("timeline") || qLower.includes("history") || qLower.includes("open") || qLower.includes("alert"))) {
-    if (lang === "hi") {
-      return `आपके 4-पोर्टल इतिहास में सबसे हालिया अलर्ट "${latest.title}" (${latest.portal}, जोखिम ${latest.riskScore}/100, ${latest.dateTimeIst}, स्थिति: ${latest.status}) है। परिवार से जांच के लिए अलर्ट पैनल खोलें।`;
-    }
-    if (lang === "mr") {
-      return `तुमच्या ४-पोर्टल नोंदींनुसार सर्वात अलीकडील अलर्ट "${latest.title}" (${latest.portal}, धोका ${latest.riskScore}/100, ${latest.dateTimeIst}) हा आहे. अधिक माहितीसाठी अलर्ट तपासा.`;
-    }
-    return `Your latest 4-portal timeline item is "${latest.title}" (${latest.portal}, risk ${latest.riskScore}/100 on ${latest.dateTimeIst}, status: ${latest.status}). Open it in Timeline or Threat Feed to acknowledge or mark safe.`;
+    return `Regarding "${label}": pause before acting on urgent claims, verify directly via official channels, and share with your linked family protector if unsure.${info ? ` Context: ${info.slice(0, 140)}` : ""}`;
   }
 
   return HELPLINE_SAMPLE_SCRIPT[lang].replyFallback;
@@ -511,6 +561,7 @@ export async function POST(request: Request) {
       question: transcript,
       lang: resolvedLang,
       portalSource,
+      threatId,
       threatTitle,
       threatSnippet,
       timeline,
@@ -551,11 +602,15 @@ export async function POST(request: Request) {
         )
         .join("\n");
 
+      const focusedItem = threatId
+        ? timeline.find((t) => t.id === threatId)
+        : undefined;
+
       const timelineDigest = timeline
-        .slice(0, 8)
+        .slice(0, 10)
         .map(
           (t) =>
-            `[${t.portal} | ${t.riskScore}/100 (${t.status}) | ${t.dateTimeIst}] ${t.title}${t.snippet ? ` — ${t.snippet.slice(0, 90)}` : ""}`
+            `[${t.portal} | ${t.riskScore}/100 (${t.isPrivate ? "Private Safe" : t.status}) | ${t.dateTimeIst}] ${t.title}${t.aiSummary ? ` — Details: ${t.aiSummary.slice(0, 160)}` : t.snippet ? ` — ${t.snippet.slice(0, 110)}` : ""}${t.attachmentNames.length > 0 ? ` (Files: ${t.attachmentNames.join(", ")})` : ""}`
         )
         .join("\n");
 
@@ -564,16 +619,18 @@ export async function POST(request: Request) {
         .map((w) => `${w.entity_value}${w.label ? ` (${w.label})` : ""}`)
         .join(", ");
 
+      const activeFocusLine = threatTitle
+        ? `ACTIVE ITEM FOCUS (${portalSource}, risk=${focusedItem?.riskScore ?? "?"}/100, status=${focusedItem?.status ?? "unknown"}): "${threatTitle}"${focusedItem?.aiSummary ? ` | Extracted Content: ${focusedItem.aiSummary}` : ""}${threatSnippet ? ` | Snippet: ${threatSnippet.slice(0, 320)}` : ""}`
+        : "ACTIVE CONTEXT: General Safety Call";
+
       const userPrompt = [
-        threatTitle
-          ? `ACTIVE ALERT FOCUS (${portalSource}): "${threatTitle}"${threatSnippet ? ` | Details: ${threatSnippet.slice(0, 320)}` : ""}`
-          : "ACTIVE CONTEXT: General Safety Call",
-        timelineDigest ? `\nRECENT 4-PORTAL TIMELINE:\n${timelineDigest}` : "",
+        activeFocusLine,
+        timelineDigest ? `\nRECENT 4-PORTAL VAULT & TIMELINE:\n${timelineDigest}` : "",
         whitelistDigest ? `\nTRUSTED WHITELIST: ${whitelistDigest}` : "",
         recentChatSummary ? `\nRECENT CHAT:\n${recentChatSummary}` : "",
         question
           ? `\nUSER MESSAGE: ${question}`
-          : "\nUSER VOICE CLIP: Transcribe accurately in `transcript` (preserving the language they requested or spoke), detect desired `responseLanguage` (en/hi/mr), and answer warmly.",
+          : "\nUSER VOICE CLIP: Transcribe accurately in `transcript` (preserving the language they requested or spoke), detect desired `responseLanguage` (en/hi/mr), and answer specifically using the document/scan details above.",
       ]
         .filter(Boolean)
         .join("\n");

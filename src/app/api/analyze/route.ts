@@ -78,6 +78,7 @@ export async function POST(request: Request) {
     let emailAuthHeader = "";
     let allowExternalEmailIntel = false;
     let bypassCache = false;
+    let saveSafeScan = false;
     const attachments: MediaAttachment[] = [];
 
     if (contentType.includes("multipart/form-data")) {
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
       allowExternalEmailIntel =
         String(formData.get("allowExternalEmailIntel") ?? "") === "true";
       bypassCache = String(formData.get("bypassCache") ?? "") === "true";
+      saveSafeScan = String(formData.get("saveSafeScan") ?? "") === "true";
 
       const candidateFiles = [
         ...formData.getAll("file"),
@@ -145,6 +147,7 @@ export async function POST(request: Request) {
         qrString: string;
         subject: string;
         bypassCache: boolean;
+        saveSafeScan: boolean;
         attachments: MediaAttachment[];
       }>;
 
@@ -160,6 +163,7 @@ export async function POST(request: Request) {
       qrString = body.qrString ?? "";
       subject = body.subject ?? "";
       bypassCache = Boolean(body.bypassCache);
+      saveSafeScan = Boolean(body.saveSafeScan);
 
       for (const att of (body.attachments ?? []).slice(0, MAX_ATTACHMENTS)) {
         if (!att?.dataBase64 || !att?.mimeType) continue;
@@ -214,6 +218,7 @@ export async function POST(request: Request) {
       subject,
       attachments,
       bypassCache,
+      saveSafeScan,
     });
 
     return NextResponse.json({ analysis: result }, { status: 200 });

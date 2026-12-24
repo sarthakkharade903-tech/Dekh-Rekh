@@ -185,9 +185,69 @@ export const UI_COPY = {
     mr: "सुरक्षा साधने",
   },
   feedHeading: {
-    en: "Threat Alerts",
-    hi: "खतरा अलर्ट",
-    mr: "धोका अलर्ट",
+    en: "Timeline & File Vault",
+    hi: "सुरक्षा टाइमलाइन व फ़ाइल वॉल्ट",
+    mr: "सुरक्षा टाइमलाइन व फाइल वॉल्ट",
+  },
+  vaultAllFilter: {
+    en: "All Items",
+    hi: "सभी आइटम",
+    mr: "सर्व नोंदी",
+  },
+  vaultThreatsFilter: {
+    en: "Flagged Threats",
+    hi: "खतरे व अलर्ट",
+    mr: "धोका व अलर्ट्स",
+  },
+  vaultPrivateFilter: {
+    en: "Private Safe Vault",
+    hi: "निजी सुरक्षित फ़ाइलें",
+    mr: "खाजगी सुरक्षित फाइल्स",
+  },
+  allDatesLabel: {
+    en: "All Dates",
+    hi: "सभी तिथियाँ",
+    mr: "सर्व तारखा",
+  },
+  todayLabel: {
+    en: "Today",
+    hi: "आज",
+    mr: "आज",
+  },
+  activeDaysLabel: {
+    en: "Active Days:",
+    hi: "सक्रिय दिन:",
+    mr: "सक्रिय दिवस:",
+  },
+  pickDateLabel: {
+    en: "Pick Date",
+    hi: "तारीख चुनें",
+    mr: "तारीख निवडा",
+  },
+  enablePopupsTitle: {
+    en: "OS Scam Alerts:",
+    hi: "तुरंत स्क्रीन अलर्ट:",
+    mr: "तात्काळ स्क्रीन अलर्ट:",
+  },
+  enablePopupsBtn: {
+    en: "Turn On Pop-Ups",
+    hi: "पॉप-अप चालू करें",
+    mr: "पॉप-अप सुरू करा",
+  },
+  privateSafeBadge: {
+    en: "Private Safe • Only You",
+    hi: "निजी सुरक्षित • केवल आप",
+    mr: "खाजगी सुरक्षित • फक्त तुम्ही",
+  },
+  howItChecksToggle: {
+    en: "How Dekh-Rekh checks this",
+    hi: "Dekh-Rekh इसकी जांच कैसे करता है",
+    mr: "Dekh-Rekh हे कसे तपासते",
+  },
+  examplesBtnLabel: {
+    en: "Examples",
+    hi: "उदाहरण",
+    mr: "उदाहरणे",
   },
   searchPlaceholder: {
     en: "Search alerts...",
@@ -555,14 +615,14 @@ export const UI_COPY = {
     mr: "जोडा",
   },
   devicePairingHeading: {
-    en: "Android Device Pairing (Phase 10 Ready)",
-    hi: "एंड्रॉइड डिवाइस पेयरिंग (Phase 10 तैयार)",
-    mr: "अँड्रॉइड डिव्हाइस पेअरिंग (Phase 10 सज्ज)",
+    en: "Companion Mobile Pairing (Advanced)",
+    hi: "मोबाइल साथी कोड (एडवांस्ड)",
+    mr: "मोबाइल सोबती कोड (अ‍ॅडव्हान्स्ड)",
   },
   devicePairingDesc: {
-    en: "Generate a 6-digit token to pair your Android shield background service without storing passwords on the device.",
-    hi: "एंड्रॉइड सुरक्षा सेवा को बिना पासवर्ड सहेजे जोड़ने के लिए 6-अंकीय टोकन बनाएं।",
-    mr: "पासवर्ड सेव्ह न करता अँड्रॉइड सुरक्षा सेवा जोडण्यासाठी ६ अंकी टोकन तयार करा.",
+    en: "Generate a one-time 6-digit code to pair the background Android shield app without entering passwords.",
+    hi: "बिना पासवर्ड डाले बैकग्राउंड एंड्रॉइड सुरक्षा ऐप जोड़ने के लिए 6-अंकीय कोड बनाएं।",
+    mr: "पासवर्ड न टाकता अँड्रॉइड सुरक्षा अ‍ॅप जोडण्यासाठी ६ अंकी कोड तयार करा.",
   },
   generateDeviceBtn: {
     en: "Generate Device Token",
@@ -716,9 +776,9 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "WhatsApp, SMS, स्क्रीनशॉट किंवा PDF तपासा",
   },
   messageCardDesc: {
-    en: "Paste suspicious text below or test a sample. In Phase 5 & 8, Android Share → Dekh-Rekh also drops messages and bill PDFs directly here.",
-    hi: "नीचे संदिग्ध संदेश पेस्ट करें या नमुना जांचें। Phase 5 व 8 में Android Share → Dekh-Rekh सीधे संदेश और PDF यहाँ भेजेगा।",
-    mr: "खाली संशयास्पद मजकूर पेस्ट करा किंवा नमुना पहा. Phase 5 व 8 मध्ये Android Share → Dekh-Rekh थेट मेसेज व PDF येथे पाठवेल.",
+    en: "Paste any forwarded SMS/WhatsApp message below, drop a screenshot or PDF, or share media directly from your phone.",
+    hi: "नीचे कोई भी संदिग्ध WhatsApp/SMS संदेश पेस्ट करें, स्क्रीनशॉट या PDF डालें, या फोन से सीधे शेयर करें।",
+    mr: "खाली संशयास्पद WhatsApp/SMS मजकूर पेस्ट करा, स्क्रीनशॉट किंवा PDF टाका, किंवा फोनवरून थेट शेअर करा.",
   },
   messageTextareaPlaceholder: {
     en: "Paste any suspicious WhatsApp message, SMS, or KYC link here...",
@@ -806,9 +866,9 @@ export const MODULE_WORKSPACE_COPY = {
     mr: "नंबर तपासा",
   },
   callNote: {
-    en: "CallScreeningService in our APK checks incoming caller numbers within Android's 5-second limit. It does not record live calls; upload dialer recordings or voice notes on the right.",
-    hi: "ऐप में CallScreeningService कॉल आने के 5 सेकंड के भीतर नंबर की जांच करता है। यह लाइव कॉल रिकॉर्ड नहीं करता; आप रिकॉर्ड की गई ऑडियो फाइल दाईं ओर जांच सकते हैं।",
-    mr: "अ‍ॅपमधील CallScreeningService कॉल येताच ५ सेकंदात नंबर तपासते. ते थेट कॉल रेकॉर्ड करत नाही; तुम्ही रेकॉर्ड केलेली ऑडिओ क्लिप उजवीकडे तपासू शकता.",
+    en: "Checks official India bank/service prefixes (1600 vs 140 promo), scam reports, and uploaded dialer voice clips without recording live calls.",
+    hi: "यह लाइव कॉल रिकॉर्ड किए बिना बैंक नंबर (1600 बनाम 140), स्कैम सूची व अपलोड की गई ऑडियो क्लिप की जांच करता है।",
+    mr: "थेट कॉल रेकॉर्ड न करता अधिकृत बँक क्रमांक (१६०० विरुद्ध १४०), तक्रार यादी व अपलोड केलेल्या ऑडिओ क्लिपची तपासणी करते.",
   },
   audioTitle: {
     en: "Recorded Call & Voice-Note Analyzer",

@@ -8,6 +8,7 @@ import {
   Phone,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   UserCheck,
   X,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import {
   StatusPill,
 } from "@/components/RiskBadge";
 import { useUnityVault } from "@/components/UnityVaultProvider";
+import { VaultMediaList } from "@/components/VaultMediaList";
 import { formatRelativeTime, pickText, UI_COPY } from "@/data/translations";
 
 export function ThreatInspectionDrawer() {
@@ -31,6 +33,7 @@ export function ThreatInspectionDrawer() {
     acknowledgeThreat,
     markThreatSafe,
     confirmThreatScam,
+    deleteThreat,
   } = useUnityVault();
 
   const [familyNote, setFamilyNote] = useState("");
@@ -213,6 +216,14 @@ export function ThreatInspectionDrawer() {
             <div className="rounded-2xl border border-border-warm bg-subtle p-4 font-mono text-xs leading-relaxed text-ink">
               {threat.flaggedSnippet}
             </div>
+            {threat.attachments && threat.attachments.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
+                  Stored Vault Media ({threat.attachments.length})
+                </div>
+                <VaultMediaList attachments={threat.attachments} />
+              </div>
+            )}
           </section>
 
           <section className="space-y-2.5">
@@ -402,6 +413,20 @@ export function ThreatInspectionDrawer() {
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
             >
               {pickText(UI_COPY.drawerConfirmScamBtn, language)}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await deleteThreat(threat.id);
+                setBusy(false);
+              }}
+              aria-label="Delete item and stored files permanently"
+              title="Delete item and stored files permanently"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+            >
+              <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </div>

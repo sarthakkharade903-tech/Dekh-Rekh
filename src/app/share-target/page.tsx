@@ -6,13 +6,18 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
+  FileText,
   Headset,
   Loader2,
   Share2,
-  ShieldCheck,
+  Sparkles,
+  Upload,
+  X,
 } from "lucide-react";
 import { AnalysisResultCard } from "@/components/AnalysisResultCard";
 import { useUnityVault } from "@/components/UnityVaultProvider";
+import { VaultMediaList } from "@/components/VaultMediaList";
+import { UI_COPY, pickText } from "@/data/translations";
 import { decodeQrFromImageFile } from "@/lib/qrImageDecode";
 import { consumePendingShareFromIdb } from "@/lib/shareInboxClient";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
@@ -20,14 +25,17 @@ import type { ThreatEvent, ThreatSource } from "@/types/unityvault";
 
 function threatEventToPipelineResult(t: ThreatEvent): AnalysisPipelineResult {
   return {
-    decision: "flagged_threat",
+    decision: t.isPrivate ? "analyzed_safe" : "flagged_threat",
     savedToDatabase: true,
     threatId: t.id,
+    isPrivate: t.isPrivate,
     cached: false,
     riskScore: t.riskScore,
     riskLevel: t.riskLevel,
     source: t.source,
     redactedSnippet: t.flaggedSnippet,
+    aiContextSummary: t.aiContextSummary,
+    vaultAttachments: t.attachments,
     title: t.title,
     scamCategory: t.scamCategory,
     ruleSignals: t.ruleSignals,
@@ -35,25 +43,25 @@ function threatEventToPipelineResult(t: ThreatEvent): AnalysisPipelineResult {
     recommendedActions: t.recommendedActions,
     followUpQuestions: {
       en: [
-        `Why was "${t.title.en}" flagged (${t.riskScore}/100)?`,
-        "What safe action should I take right now?",
-        "Should I share this alert with my family?",
+        `Summarize key details in "${t.title.en}" (${t.riskScore}/100)`,
+        "What safe next step should I take with this item?",
+        "Should I save this privately or share it with family?",
       ],
       hi: [
-        `"${t.title.hi}" क्यों चिन्हित हुआ (${t.riskScore}/100)?`,
-        "मुझे अभी कौन-सा सुरक्षित कदम उठाना चाहिए?",
-        "क्या मुझे यह अलर्ट परिवार के साथ साझा करना चाहिए?",
+        `"${t.title.hi}" (${t.riskScore}/100) का मुख्य विवरण बताएं`,
+        "इस आइटम पर मुझे आगे क्या सुरक्षित कदम उठाना चाहिए?",
+        "क्या इसे निजी रखें या परिवार के साथ साझा करें?",
       ],
       mr: [
-        `"${t.title.mr}" का चिन्हांकित केले गेले (${t.riskScore}/100)?`,
-        "मी आत्ता कोणती सुरक्षित पावले उचलावीत?",
-        "हा अलर्ट कुटुंबासोबत शेअर करावा का?",
+        `"${t.title.mr}" (${t.riskScore}/100) मधील मुख्य माहिती सांगा`,
+        "यावर मी पुढे कोणते सुरक्षित पाऊल उचलावे?",
+        "हे खाजगी ठेवावे की कुटुंबासोबत शेअर करावे?",
       ],
     },
     indicators: t.indicators,
     upiDetails: null,
     intelSummary: {
-      providersChecked: ["share-receiver"],
+      providersChecked: ["vault-timeline"],
       maliciousUrlCount: 0,
       matchedScamNumber: null,
       urlChecks: [],
@@ -62,9 +70,11 @@ function threatEventToPipelineResult(t: ThreatEvent): AnalysisPipelineResult {
     stages: [
       {
         stage: 5,
-        name: "Server Share Receiver Analysis",
-        status: "flagged",
-        detail: `Analyzed shared item directly (${t.riskScore}/100, saved to feed)`,
+        name: "Vault Timeline Record",
+        status: t.isPrivate ? "passed" : "flagged",
+        detail: t.isPrivate
+          ? `Stored privately in your Vault (${t.riskScore}/100)`
+          : `Saved to Family Timeline (${t.riskScore}/100)`,
       },
     ],
   };
@@ -83,18 +93,76 @@ function ShareTargetRunner() {
   } = useUnityVault();
 
   const [statusText, setStatusText] = useState(
-    "Receiving shared WhatsApp / phone content..."
+    "Checking shared content..."
   );
   const [sharedSummary, setSharedSummary] = useState<string>("");
   const [analyzing, setAnalyzing] = useState(true);
   const [result, setResult] = useState<AnalysisPipelineResult | null>(null);
-  const [emptyShare, setEmptyShare] = useState(false);
+  const [showManualDrop, setShowManualDrop] = useState(false);
   const [serverSafeSummary, setServerSafeSummary] = useState<{
     riskScore: number;
     title: string;
   } | null>(null);
 
+  const [manualText, setManualText] = useState("");
+  const [manualFiles, setManualFiles] = useState<File[]>([]);
+
   const startedRef = useRef(false);
+
+  const runAnalysisAndPresent = async (params: {
+    text: string;
+    files: File[];
+  }) => {
+    setAnalyzing(true);
+    setShowManualDrop(false);
+    setServerSafeSummary(null);
+
+    const firstImage = params.files.find((f) => f.type.startsWith("image/"));
+    let decodedQr: string | undefined;
+    if (firstImage) {
+      setStatusText("Checking image pixels for QR or scam clues...");
+      const qr = await decodeQrFromImageFile(firstImage);
+      if (qr) decodedQr = qr;
+    }
+
+    const inferredSource: ThreatSource =
+      decodedQr || params.text.toLowerCase().includes("upi://")
+        ? "qr"
+        : "message";
+
+    setSharedSummary(
+      [
+        params.text,
+        params.files.length > 0
+          ? `Attached: ${params.files.map((f) => f.name).join(", ")}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" • ")
+    );
+
+    setStatusText("Running 5-Stage AI & Vault Inspection...");
+    const analysis = await analyzeThreat({
+      source: inferredSource,
+      text: params.text || decodedQr || "",
+      qrString: decodedQr,
+      files: params.files,
+      saveSafeScan: true,
+    });
+
+    setAnalyzing(false);
+    if (analysis) {
+      setResult(analysis);
+      setStatusText(
+        analysis.isPrivate
+          ? "Inspection complete — saved privately to your Vault Timeline."
+          : "Inspection complete — saved to your Family Timeline."
+      );
+    } else {
+      setStatusText("Could not inspect item. Try again below.");
+      setShowManualDrop(true);
+    }
+  };
 
   useEffect(() => {
     if (loading || !profile || startedRef.current) return;
@@ -105,7 +173,6 @@ function ShareTargetRunner() {
         const threatIdParam = searchParams.get("threatId");
         const safeDecisionParam = searchParams.get("safeDecision");
 
-        // Server-fallback completed analysis path (cold-boot POST /api/share-receiver)
         if (threatIdParam) {
           let found = threats.find((t) => t.id === threatIdParam);
           if (!found) {
@@ -123,21 +190,12 @@ function ShareTargetRunner() {
             const converted = threatEventToPipelineResult(found);
             setResult(converted);
             setStatusText(
-              "Shared item inspected — Safety Bot ready with full context."
+              converted.isPrivate
+                ? "Inspection complete — stored privately in your Vault Timeline."
+                : "Inspection complete — saved to your Family Timeline."
             );
-            openHelpline({
-              threatId: converted.threatId,
-              portalSource: converted.source,
-              threatTitle: converted.title[language] || converted.title.en,
-              threatSnippet: converted.redactedSnippet,
-              localizedFollowUps: converted.followUpQuestions,
-            });
             return;
           }
-          setStatusText(
-            "Shared threat flagged and saved — check your Shield Threat Alerts feed."
-          );
-          return;
         }
 
         if (safeDecisionParam) {
@@ -152,7 +210,7 @@ function ShareTargetRunner() {
             riskScore: Number.isFinite(safeRisk) ? safeRisk : 0,
             title: safeTitle,
           });
-          setStatusText("Inspection complete — no major scam indicators found.");
+          setStatusText("Inspection complete — cleared safely.");
           return;
         }
 
@@ -190,116 +248,72 @@ function ShareTargetRunner() {
           .trim();
 
         if (!combinedText && mediaFiles.length === 0) {
-          setEmptyShare(true);
           setAnalyzing(false);
+          setShowManualDrop(true);
           setStatusText(
-            "No pending share payload found. Use WhatsApp Share → Dekh-Rekh on Android/Chrome or test from Message Guard."
+            "Drop any photo, PDF, audio, or forwarded message below — or share directly from your phone."
           );
           return;
         }
 
-        const firstImage = mediaFiles.find((f) => f.type.startsWith("image/"));
-        let decodedQr: string | undefined;
-        if (firstImage) {
-          setStatusText("Checking image pixels for QR or scam clues...");
-          const qr = await decodeQrFromImageFile(firstImage);
-          if (qr) decodedQr = qr;
-        }
-
-        const inferredSource: ThreatSource =
-          decodedQr || combinedText.toLowerCase().includes("upi://")
-            ? "qr"
-            : "message";
-
-        setSharedSummary(
-          [
-            combinedText,
-            rawFiles.length > 0
-              ? `Attached: ${rawFiles.map((f) => f.name).join(", ")}`
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" • ")
-        );
-
-        setStatusText("Running 5-Stage AI & URL Threat Engine...");
-        const analysis = await analyzeThreat({
-          source: inferredSource,
-          text: combinedText || decodedQr || "",
-          qrString: decodedQr,
+        await runAnalysisAndPresent({
+          text: combinedText,
           files: mediaFiles,
         });
-
-        setAnalyzing(false);
-        if (analysis) {
-          setResult(analysis);
-          setStatusText("Analysis complete — Safety Bot ready with full context.");
-          openHelpline({
-            threatId: analysis.threatId,
-            portalSource: analysis.source,
-            threatTitle: analysis.title[language] || analysis.title.en,
-            threatSnippet: analysis.redactedSnippet,
-            localizedFollowUps: analysis.followUpQuestions,
-          });
-        } else {
-          setStatusText("Could not analyze shared item.");
-        }
       } catch {
         setAnalyzing(false);
-        setStatusText("Failed reading shared item.");
+        setShowManualDrop(true);
+        setStatusText("Ready to inspect any file or forwarded message below.");
       }
     })();
-  }, [
-    analyzeThreat,
-    language,
-    loading,
-    openHelpline,
-    profile,
-    refreshWorkspace,
-    searchParams,
-    threats,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, profile]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-20 sm:px-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-20">
       <div className="flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
+          className="inline-flex items-center gap-2 rounded-xl border border-border-warm bg-white px-3.5 py-2 text-sm font-bold text-ink-secondary shadow-2xs hover:bg-subtle hover:text-indigo-brand"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Shield</span>
+          <span>{pickText(UI_COPY.backToShield, language)}</span>
         </Link>
       </div>
 
-      <section className="rounded-3xl bg-indigo-brand p-6 text-white shadow-lg">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-saffron-brand text-white">
+      {/* Sunlit Header */}
+      <section className="relative overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-white via-[#FFFDF6] to-saffron-tint/70 p-6 shadow-sm">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-saffron-brand via-saffron-bright to-indigo-brand"
+        />
+        <div className="flex items-center gap-3.5">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-brand text-saffron-bright shadow-sm ring-2 ring-saffron-tint">
             <Share2 className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-xl font-extrabold sm:text-2xl">
-              Shared Item Safety Check
+            <h1 className="text-xl font-extrabold text-indigo-brand sm:text-2xl">
+              Quick Drop &amp; Shared Check
             </h1>
-            <p className="text-xs text-indigo-100 sm:text-sm">{statusText}</p>
+            <p className="text-xs text-ink-secondary sm:text-sm">{statusText}</p>
           </div>
         </div>
         {sharedSummary && (
-          <p className="mt-4 rounded-2xl bg-white/10 px-4 py-2.5 font-mono text-xs text-indigo-50">
+          <p className="mt-4 rounded-2xl border border-amber-200/80 bg-white/90 px-4 py-2.5 font-mono text-xs text-ink">
             {sharedSummary.slice(0, 320)}
           </p>
         )}
       </section>
 
       {analyzing && (
-        <div className="flex items-center justify-center gap-3 rounded-3xl border border-border-warm bg-surface p-8 text-sm font-bold text-indigo-brand">
+        <div className="flex items-center justify-center gap-3 rounded-3xl border border-amber-200 bg-white p-8 text-sm font-bold text-indigo-brand">
           <Loader2 className="h-5 w-5 animate-spin text-saffron-brand" />
-          <span>Inspecting shared content & syncing 4-portal memory...</span>
+          <span>Inspecting &amp; saving securely to your Supabase Vault...</span>
         </div>
       )}
 
       {serverSafeSummary && (
-        <div className="flex items-center justify-between gap-4 rounded-3xl border border-emerald-300 bg-emerald-50 p-6 text-emerald-950">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-emerald-300 bg-emerald-50 p-6 text-emerald-950">
           <div className="flex items-center gap-3">
             <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-600" />
             <div>
@@ -307,7 +321,7 @@ function ShareTargetRunner() {
                 {serverSafeSummary.title} ({serverSafeSummary.riskScore}/100)
               </div>
               <div className="text-xs opacity-85">
-                Cleared cleanly without flagging high-risk scam indicators.
+                Cleared safely without flagging scam indicators.
               </div>
             </div>
           </div>
@@ -315,41 +329,104 @@ function ShareTargetRunner() {
             href="/"
             className="shrink-0 rounded-xl bg-indigo-brand px-4 py-2 text-xs font-bold text-white"
           >
-            Open Shield
+            View Timeline
           </Link>
         </div>
       )}
 
-      {emptyShare && (
-        <div className="space-y-4 rounded-3xl border border-border-warm bg-surface p-7 text-center">
-          <ShieldCheck className="mx-auto h-10 w-10 text-saffron-brand" />
-          <p className="text-sm font-semibold text-ink-secondary">
-            When Dekh-Rekh is installed as a Chrome PWA (or Android TWA APK),
-            sharing any WhatsApp photo, QR, PDF, or text to{" "}
-            <strong className="text-indigo-brand">Dekh-Rekh</strong> opens right
-            here automatically.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3">
-            <Link
-              href="/tools/message-guard"
-              className="rounded-xl bg-indigo-brand px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-soft"
+      {/* Working Interactive Quick-Drop & Paste Analyzer (Zero Dead Demo Text!) */}
+      {showManualDrop && !analyzing && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!manualText.trim() && manualFiles.length === 0) return;
+            await runAnalysisAndPresent({
+              text: manualText.trim(),
+              files: manualFiles,
+            });
+          }}
+          className="space-y-4 rounded-3xl border border-border-warm bg-white p-6 shadow-xs"
+        >
+          <textarea
+            rows={4}
+            value={manualText}
+            onChange={(e) => setManualText(e.target.value)}
+            placeholder="Paste copied WhatsApp message, suspicious SMS, or payment link..."
+            className="w-full rounded-2xl border border-border-warm bg-canvas p-4 text-sm text-ink placeholder:text-ink-muted focus:border-saffron-brand focus:outline-none"
+          />
+
+          {manualFiles.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {manualFiles.map((f, i) => (
+                <div
+                  key={`${f.name}-${i}`}
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-subtle px-3 py-1.5 text-xs font-bold text-indigo-brand"
+                >
+                  <FileText className="h-3.5 w-3.5 text-saffron-brand" />
+                  <span className="max-w-44 truncate">{f.name}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setManualFiles((prev) => prev.filter((_, idx) => idx !== i))
+                    }
+                    className="rounded p-0.5 text-ink-muted hover:text-red-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-canvas px-4 py-2 text-xs font-bold text-indigo-brand hover:bg-subtle">
+              <Upload className="h-4 w-4 text-saffron-brand" />
+              <span>Attach Image / PDF / Audio</span>
+              <input
+                type="file"
+                multiple
+                accept=".png,.jpg,.jpeg,.webp,.pdf,.mp3,.wav,.m4a,.ogg,.webm,image/*,application/pdf,audio/*"
+                onChange={(e) => {
+                  const arr = e.target.files ? Array.from(e.target.files) : [];
+                  setManualFiles((prev) => [...prev, ...arr].slice(0, 3));
+                  e.target.value = "";
+                }}
+                className="hidden"
+              />
+            </label>
+
+            <button
+              type="submit"
+              disabled={!manualText.trim() && manualFiles.length === 0}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-saffron-brand px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-saffron-bright hover:text-indigo-brand disabled:opacity-55"
             >
-              Open Message Guard
-            </Link>
-            <Link
-              href="/tools/qr-guard"
-              className="rounded-xl border border-border-warm bg-canvas px-4 py-2.5 text-xs font-bold text-ink hover:bg-subtle"
-            >
-              Open QR Guard
-            </Link>
+              <Sparkles className="h-4 w-4" />
+              <span>Check &amp; Save to Vault</span>
+            </button>
           </div>
-        </div>
+        </form>
       )}
 
       {result && (
         <div className="space-y-4">
+          {result.vaultAttachments && result.vaultAttachments.length > 0 && (
+            <div className="space-y-2 rounded-3xl border border-amber-200 bg-white p-4">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-brand">
+                Stored File in Your Timeline Vault
+              </div>
+              <VaultMediaList attachments={result.vaultAttachments} />
+            </div>
+          )}
+
           <AnalysisResultCard result={result} />
-          <div className="flex justify-end">
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/"
+              className="rounded-xl border border-border-warm bg-white px-4 py-2.5 text-xs font-bold text-indigo-brand hover:bg-subtle"
+            >
+              View in Dashboard Timeline →
+            </Link>
             <button
               type="button"
               onClick={() =>
@@ -357,14 +434,16 @@ function ShareTargetRunner() {
                   threatId: result.threatId,
                   portalSource: result.source,
                   threatTitle: result.title[language] || result.title.en,
-                  threatSnippet: result.redactedSnippet,
+                  threatSnippet:
+                    result.aiContextSummary || result.redactedSnippet,
+                  preferredMode: "call",
                   localizedFollowUps: result.followUpQuestions,
                 })
               }
-              className="inline-flex items-center gap-2 rounded-xl bg-saffron-brand px-5 py-2.5 text-sm font-extrabold text-white hover:bg-saffron-bright hover:text-indigo-brand"
+              className="inline-flex items-center gap-2 rounded-xl bg-saffron-brand px-5 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-saffron-bright hover:text-indigo-brand"
             >
               <Headset className="h-4 w-4" />
-              <span>Re-Open Safety Bot With Context</span>
+              <span>Ask Safety Bot With Full Context</span>
             </button>
           </div>
         </div>
@@ -378,7 +457,7 @@ export default function ShareTargetPage() {
     <Suspense
       fallback={
         <div className="mx-auto max-w-4xl px-4 py-12 text-sm font-semibold text-ink-secondary">
-          Loading shared item...
+          Loading...
         </div>
       }
     >

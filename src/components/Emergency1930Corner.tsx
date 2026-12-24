@@ -13,10 +13,38 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import { pickText, UI_COPY } from "@/data/translations";
 
 const INCIDENT_OPTIONS = [
-  { id: "sent_money", label: "Sent Money / UPI" },
-  { id: "shared_otp", label: "Shared OTP / PIN" },
-  { id: "clicked_link", label: "Clicked Unknown Link" },
-  { id: "remote_app", label: "Installed AnyDesk / APK" },
+  {
+    id: "sent_money",
+    label: {
+      en: "Sent Money / UPI",
+      hi: "पैसे / UPI भेजे",
+      mr: "पैसे / UPI पाठवले",
+    },
+  },
+  {
+    id: "shared_otp",
+    label: {
+      en: "Shared OTP / PIN",
+      hi: "OTP / PIN साझा किया",
+      mr: "OTP / PIN दिला",
+    },
+  },
+  {
+    id: "clicked_link",
+    label: {
+      en: "Clicked Unknown Link",
+      hi: "अज्ञात लिंक खोला",
+      mr: "अनोळखी लिंक उघडली",
+    },
+  },
+  {
+    id: "remote_app",
+    label: {
+      en: "Installed AnyDesk / APK",
+      hi: "AnyDesk / अज्ञात ऐप",
+      mr: "AnyDesk / अज्ञात अ‍ॅप",
+    },
+  },
 ];
 
 export function Emergency1930Corner() {
@@ -55,7 +83,7 @@ export function Emergency1930Corner() {
           setSosSentInfo(null);
           setOpen(true);
         }}
-        className="fixed right-4 bottom-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-surface/95 px-3.5 py-2 text-xs font-extrabold text-red-700 shadow-md backdrop-blur-sm transition-all hover:bg-red-50"
+        className="fixed right-3 bottom-[4.5rem] z-30 inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white/95 px-3 py-1.5 text-[11px] font-extrabold text-red-700 shadow-lg backdrop-blur-sm transition-all hover:bg-red-50 sm:right-4 sm:bottom-3"
       >
         <PhoneForwarded className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
         <span>SOS • {pickText(UI_COPY.corner1930Label, language)}</span>
@@ -91,7 +119,14 @@ export function Emergency1930Corner() {
             {/* Golden-Hour Family SOS Trigger */}
             <div className="space-y-2.5 rounded-2xl border border-red-200 bg-red-50/70 p-4">
               <div className="text-xs font-extrabold uppercase tracking-wide text-red-900">
-                I Already Clicked / Shared OTP / Paid
+                {pickText(
+                  {
+                    en: "I Already Clicked / Shared OTP / Paid",
+                    hi: "मैंने गलती से लिंक खोला / OTP दिया / भुगतान किया",
+                    mr: "मी चुकून लिंक उघडली / OTP दिला / पैसे पाठवले",
+                  },
+                  language
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {INCIDENT_OPTIONS.map((opt) => (
@@ -105,7 +140,7 @@ export function Emergency1930Corner() {
                         : "border border-red-200 bg-white text-red-900 hover:bg-red-100"
                     }`}
                   >
-                    {opt.label}
+                    {pickText(opt.label, language)}
                   </button>
                 ))}
               </div>
@@ -113,7 +148,14 @@ export function Emergency1930Corner() {
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Optional quick detail (e.g. amount or app)..."
+                placeholder={pickText(
+                  {
+                    en: "Optional quick detail (e.g. amount or app)...",
+                    hi: "संक्षिप्त जानकारी (जैसे राशि या ऐप का नाम)...",
+                    mr: "थोडक्यात तपशील (उदा. रक्कम किंवा अ‍ॅप)...",
+                  },
+                  language
+                )}
                 className="h-10 w-full rounded-xl border border-red-200 bg-white px-3 text-xs text-ink focus:border-red-500 focus:outline-none"
               />
               <button
@@ -125,8 +167,22 @@ export function Emergency1930Corner() {
                 <Siren className="h-4 w-4" />
                 <span>
                   {sendingSos
-                    ? "Sending Urgent SOS..."
-                    : "Alert Linked Family Now (SOS)"}
+                    ? pickText(
+                        {
+                          en: "Sending Urgent SOS...",
+                          hi: "आपातकालीन SOS भेजा जा रहा है...",
+                          mr: "तातडीचा SOS पाठवत आहे...",
+                        },
+                        language
+                      )
+                    : pickText(
+                        {
+                          en: "Alert Linked Family Now (SOS)",
+                          hi: "परिवार को तुरंत SOS अलर्ट भेजें",
+                          mr: "कुटुंबाला ताबडतोब SOS अलर्ट पाठवा",
+                        },
+                        language
+                      )}
                 </span>
               </button>
 
@@ -134,8 +190,16 @@ export function Emergency1930Corner() {
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
                   <span>
-                    Critical SOS saved & routed ({sosSentInfo.sentCount} push pop-up
-                    {sosSentInfo.sentCount === 1 ? "" : "s"} dispatched). Now dial 1930!
+                    {pickText(
+                      {
+                        en: `Critical SOS saved & routed (${sosSentInfo.sentCount} push pop-up${
+                          sosSentInfo.sentCount === 1 ? "" : "s"
+                        } dispatched). Now dial 1930!`,
+                        hi: `गंभीर SOS परिवार को भेज दिया गया (${sosSentInfo.sentCount} सूचनाएं भेजी गईं)। अब तुरंत 1930 पर कॉल करें!`,
+                        mr: `गंभीर SOS कुटुंबाला पाठवला आहे (${sosSentInfo.sentCount} अलर्ट पाठवले). आता लगेच 1930 वर कॉल करा!`,
+                      },
+                      language
+                    )}
                   </span>
                 </div>
               )}

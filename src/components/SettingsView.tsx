@@ -7,6 +7,7 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  ChevronDown,
   Download,
   Eye,
   EyeOff,
@@ -15,6 +16,7 @@ import {
   Phone,
   Send,
   Smartphone,
+  Trash2,
   User,
 } from "lucide-react";
 import { useUnityVault } from "@/components/UnityVaultProvider";
@@ -41,9 +43,12 @@ export function SettingsView() {
     pushPermission,
     pushSubscribed,
     pushSchemaPending,
+    deviceTokens,
     enablePushAlerts,
     disablePushAlerts,
     sendTestPushPopup,
+    generateDeviceToken,
+    deleteDeviceToken,
     signOut,
   } = useUnityVault();
 
@@ -51,6 +56,8 @@ export function SettingsView() {
   const [phoneInput, setPhoneInput] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [showPairingAdvanced, setShowPairingAdvanced] = useState(false);
+  const [deviceLabel, setDeviceLabel] = useState("");
   const { canPrompt, isStandalone, isIosSafari, installBusy, promptInstall } =
     usePwaInstall();
   const pwaCopy = PWA_INSTALL_COPY[language];
@@ -129,11 +136,11 @@ export function SettingsView() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-20 sm:px-6">
+    <div className="mx-auto max-w-4xl space-y-6 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
+          className="inline-flex items-center gap-2 rounded-xl border border-border-warm bg-white px-3.5 py-2 text-sm font-bold text-ink-secondary shadow-2xs hover:bg-subtle hover:text-indigo-brand"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{pickText(UI_COPY.backToShield, language)}</span>
@@ -142,19 +149,23 @@ export function SettingsView() {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-xs font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-white px-3.5 py-2 text-xs font-bold text-ink-secondary shadow-2xs hover:bg-subtle hover:text-indigo-brand"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>{pickText(UI_COPY.signOutBtn, language)}</span>
         </button>
       </div>
 
-      {/* Header */}
-      <section className="rounded-3xl bg-gradient-to-br from-indigo-brand via-indigo-brand to-indigo-soft p-6 text-white shadow-lg sm:p-7">
-        <h1 className="text-2xl font-extrabold sm:text-3xl">
+      {/* Sunlit Settings Header */}
+      <section className="relative overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-white via-[#FFFDF6] to-saffron-tint/70 p-6 shadow-sm sm:p-7">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-saffron-brand via-saffron-bright to-indigo-brand"
+        />
+        <h1 className="text-2xl font-extrabold text-indigo-brand sm:text-3xl">
           {pickText(UI_COPY.settingsTitle, language)}
         </h1>
-        <p className="mt-1.5 text-sm text-indigo-100">
+        <p className="mt-1.5 text-sm text-ink-secondary">
           {pickText(UI_COPY.settingsSub, language)}
         </p>
       </section>
@@ -444,6 +455,84 @@ export function SettingsView() {
             </button>
           )}
         </div>
+      </section>
+
+      {/* Collapsible Companion Mobile App Pairing (Advanced) */}
+      <section className="rounded-3xl border border-border-warm bg-surface p-6 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setShowPairingAdvanced((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 text-left"
+        >
+          <div className="flex items-center gap-2 text-base font-extrabold text-indigo-brand">
+            <KeyRound className="h-5 w-5 text-saffron-brand" />
+            <span>{pickText(UI_COPY.devicePairingHeading, language)}</span>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 text-ink-muted transition-transform ${
+              showPairingAdvanced ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {showPairingAdvanced && (
+          <div className="mt-4 space-y-4 border-t border-border-warm pt-4">
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              {pickText(UI_COPY.devicePairingDesc, language)}
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await generateDeviceToken(deviceLabel || undefined);
+                setDeviceLabel("");
+              }}
+              className="flex flex-wrap gap-2"
+            >
+              <input
+                type="text"
+                value={deviceLabel}
+                onChange={(e) => setDeviceLabel(e.target.value)}
+                placeholder="Phone label (e.g. Android Phone)"
+                className="h-10 flex-1 rounded-xl border border-border-warm bg-canvas px-3 text-xs text-ink focus:border-indigo-brand focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-10 items-center gap-1 rounded-xl bg-indigo-brand px-4 text-xs font-bold text-white hover:bg-indigo-soft"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{pickText(UI_COPY.generateDeviceBtn, language)}</span>
+              </button>
+            </form>
+
+            {deviceTokens.length > 0 && (
+              <ul className="space-y-2">
+                {deviceTokens.map((dt) => (
+                  <li
+                    key={dt.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-border-warm bg-canvas px-3.5 py-2.5"
+                  >
+                    <div>
+                      <div className="font-mono text-sm font-extrabold text-indigo-brand">
+                        {dt.pairingCode}
+                      </div>
+                      <div className="text-[11px] text-ink-secondary">
+                        {dt.deviceLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteDeviceToken(dt.id)}
+                      aria-label="Revoke device token"
+                      className="rounded-lg p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

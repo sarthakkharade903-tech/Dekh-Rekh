@@ -46,6 +46,11 @@ const analyzerResponseSchema: Schema = {
       description:
         "Exact URI or URL visible/decoded in the image if any (e.g. upi://pay?pa=... or https://...); empty if none.",
     },
+    contentSummary: {
+      type: Type.STRING,
+      description:
+        "Concise 1-3 factual sentences summarizing exact visible details from the document, image, QR, or audio (e.g. document type, certificate title, company/institute name, payee name, invoice/consumer ID, dates, or spoken claim) so future questions know what this item was about.",
+    },
     title: localizedTextSchema,
     scamCategory: localizedTextSchema,
     ruleSignals: {
@@ -480,6 +485,7 @@ export async function runGeminiMultimodalStage(params: {
       aiScore?: number;
       verdict?: "safe" | "suspicious" | "scam";
       decodedQrPayload?: string;
+      contentSummary?: string;
       title?: LocalizedText;
       scamCategory?: LocalizedText;
       ruleSignals?: LocalizedText[];
@@ -552,6 +558,7 @@ export async function runGeminiMultimodalStage(params: {
           ? parsed.verdict
           : fallback.verdict,
       decodedQrPayload: parsed.decodedQrPayload?.trim() || undefined,
+      contentSummary: parsed.contentSummary?.trim() || undefined,
       title: sanitizeLocalized(parsed.title, fallback.title),
       scamCategory: sanitizeLocalized(
         parsed.scamCategory,
