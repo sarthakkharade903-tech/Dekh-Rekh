@@ -9,32 +9,6 @@ import { decodeQrFromImageFile } from "@/lib/qrImageDecode";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import type { ThreatSource } from "@/types/unityvault";
 
-const QUICK_SCENARIOS: Array<{
-  label: string;
-  source: ThreatSource;
-  text: string;
-  phoneNumber?: string;
-  qrString?: string;
-}> = [
-  {
-    label: "Electricity Cut Scam",
-    source: "message",
-    text: "MSEDCL Alert: Electricity disconnected tonight 9:30 PM due to bill update. Call 9820400120 immediately or install update at http://msedcl-pay-verify.in",
-  },
-  {
-    label: "UPI Cashback QR",
-    source: "qr",
-    qrString:
-      "upi://pay?pa=cashback-claim77@okaxis&pn=Reward%20Claim%20Desk&am=4999.00&cu=INR",
-    text: "Scan QR and enter PIN to claim ₹4,999 cashback",
-  },
-  {
-    label: "Safe Chat (Stage 1 Local)",
-    source: "message",
-    text: "Reached home safely, eating dinner now.",
-  },
-];
-
 export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
   const { language, analyzeThreat } = useUnityVault();
 
@@ -69,6 +43,7 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
       phoneNumber: isPhoneOnly ? trimmed : undefined,
       qrString: decodedFromImage ?? (isQrString ? trimmed : undefined),
       files: selectedFiles,
+      saveSafeScan: selectedFiles.length > 0 || isQrString,
     });
     setSubmitting(false);
     if (res) {
@@ -77,17 +52,17 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <section className="space-y-4 rounded-3xl border border-indigo-brand/25 bg-surface p-5 shadow-md sm:p-6">
+    <section className="space-y-4 rounded-3xl border border-amber-300 bg-white p-5 shadow-md sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-indigo-brand">
             <ScanSearch className="h-5 w-5 text-saffron-brand" />
             <span>
               {language === "hi"
-                ? "लाइव 5-चरणीय सुरक्षा स्कैनर"
+                ? "त्वरित सुरक्षा स्कैनर"
                 : language === "mr"
-                  ? "थेट ५-टप्प्यांचा सुरक्षा स्कॅनर"
-                  : "Live 5-Stage Threat Scanner"}
+                  ? "झटपट सुरक्षा स्कॅनर"
+                  : "Quick Safety Scanner"}
             </span>
           </h2>
           <p className="text-xs text-ink-secondary">
@@ -95,7 +70,7 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
               ? "कोई भी संदेश, कॉल नंबर, UPI QR लिंक या स्क्रीनशॉट/PDF/ऑडियो जांचें — खतरनाक अलर्ट अपने आप सेव होंगे।"
               : language === "mr"
                 ? "कोणताही मेसेज, नंबर, UPI QR लिंक किंवा स्क्रीनशॉट/PDF/ऑडिओ तपासा — धोकादायक अलर्ट आपोआप जतन होतील."
-                : "Test any SMS, WhatsApp text, phone number, UPI QR link, screenshot, PDF bill, or call audio clip through real rules, URL threat feeds, and Gemini Multimodal AI."}
+                : "Check any forwarded SMS, phone number, UPI QR link, screenshot, PDF notice, or call recording instantly."}
           </p>
         </div>
 
@@ -128,22 +103,13 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_SCENARIOS.map((sc) => (
-              <button
-                key={sc.label}
-                type="button"
-                onClick={() => {
-                  setSource(sc.source);
-                  setText(sc.qrString ? `${sc.qrString}\n${sc.text}` : sc.text);
-                  setSelectedFiles([]);
-                }}
-                className="rounded-lg border border-border-warm bg-subtle px-2.5 py-1 text-[11px] font-bold text-ink hover:bg-indigo-tint"
-              >
-                {sc.label}
-              </button>
-            ))}
-          </div>
+          <span className="text-[11px] font-semibold text-ink-muted">
+            {language === "hi"
+              ? "लिंक, नंबर, QR या फ़ाइल स्वतः पहचानी जाती है"
+              : language === "mr"
+                ? "लिंक, नंबर, QR किंवा फाइल आपोआप ओळखली जाते"
+                : "Auto-detects links, numbers, QR & attachments"}
+          </span>
         </div>
 
         <textarea

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { RiskBadge } from "@/components/RiskBadge";
 import { useUnityVault } from "@/components/UnityVaultProvider";
+import { VaultMediaList } from "@/components/VaultMediaList";
 import { pickText } from "@/data/translations";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 
@@ -69,11 +70,17 @@ export function AnalysisResultCard({
             mr: "स्थानिक तपासणी सुरक्षित • जतन केले नाही",
           }
         : result.savedToDatabase || explicitlyShared
-          ? {
-              en: "Saved & Shared With Family Circle",
-              hi: "सहेजा गया व परिवार के साथ साझा",
-              mr: "जतन केले व कुटुंबासोबत शेअर केले",
-            }
+          ? result.isPrivate && !explicitlyShared
+            ? {
+                en: "Saved Privately in Your Vault Timeline",
+                hi: "आपके निजी वॉल्ट टाइमलाइन में सुरक्षित सहेजा गया",
+                mr: "तुमच्या खाजगी वॉल्ट टाइमलाइनमध्ये जतन केले",
+              }
+            : {
+                en: "Saved & Shared With Family Circle",
+                hi: "सहेजा गया व परिवार के साथ साझा",
+                mr: "जतन केले व कुटुंबासोबत शेअर केले",
+              }
           : {
               en: "Analyzed Low Risk • Not Saved",
               hi: "कम जोखिम • निजी रखा गया",
@@ -129,6 +136,15 @@ export function AnalysisResultCard({
       <p className="rounded-2xl bg-surface/95 p-4 text-sm leading-relaxed text-ink shadow-2xs">
         {pickText(result.explanation, language)}
       </p>
+
+      {result.vaultAttachments && result.vaultAttachments.length > 0 && (
+        <div className="space-y-1.5 rounded-2xl border border-amber-200 bg-white p-3.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-brand">
+            Stored In Your Supabase Vault Timeline
+          </div>
+          <VaultMediaList attachments={result.vaultAttachments} />
+        </div>
+      )}
 
       {/* UPI Anatomy Card when UPI payload present */}
       {result.upiDetails && (

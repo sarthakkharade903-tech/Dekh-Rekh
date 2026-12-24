@@ -32,6 +32,7 @@ export async function POST(request: Request) {
       ruleSignals?: LocalizedText[];
       explanation?: LocalizedText;
       recommendedActions?: LocalizedText[];
+      aiContextSummary?: string;
       indicators?: ThreatIndicators;
       userNote?: string;
     };
@@ -50,10 +51,21 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Threat event not found" }, { status: 404 });
       }
 
-      await supabase
+      const { error: promoteErr } = await supabase
         .from("threat_events")
-        .update({ family_note: noteText, status: "open" })
+        .update({ family_note: noteText, status: "open", is_private: false })
         .eq("id", existing.id);
+
+      if (
+        promoteErr &&
+        (promoteErr.code === "42703" ||
+          promoteErr.message.includes("is_private"))
+      ) {
+        await supabase
+          .from("threat_events")
+          .update({ family_note: noteText, status: "open" })
+          .eq("id", existing.id);
+      }
 
       const pushSummary = await dispatchThreatPushNotifications({
         ownerUserId: existing.user_id,
@@ -108,6 +120,8 @@ export async function POST(request: Request) {
         explanation_i18n: explanationI18n,
         recommended_actions_i18n: body.recommendedActions ?? [],
         indicators: body.indicators ?? {},
+        is_private: false,
+        ai_context_summary: body.aiContextSummary ?? "",
         status: "open",
         family_note: noteText,
       })

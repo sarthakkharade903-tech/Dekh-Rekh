@@ -4,6 +4,7 @@ import type {
   ScamNumberRecord,
   ThreatIndicators,
   ThreatSource,
+  VaultAttachment,
 } from "@/types/unityvault";
 
 export type { ThreatSource };
@@ -29,6 +30,7 @@ export interface AnalyzeRequestInput {
   subject?: string;
   attachments?: MediaAttachment[];
   bypassCache?: boolean;
+  saveSafeScan?: boolean;
 }
 
 export interface UpiDetails {
@@ -131,6 +133,7 @@ export interface Stage4Verdict {
   aiScore: number;
   verdict: "safe" | "suspicious" | "scam";
   decodedQrPayload?: string;
+  contentSummary?: string;
   title: LocalizedText;
   scamCategory: LocalizedText;
   ruleSignals: LocalizedText[];
@@ -164,11 +167,14 @@ export interface AnalysisPipelineResult {
   decision: PipelineDecision;
   savedToDatabase: boolean;
   threatId: string | null;
+  isPrivate?: boolean;
   cached: boolean;
   riskScore: number;
   riskLevel: RiskLevel;
   source: ThreatSource;
   redactedSnippet: string;
+  aiContextSummary?: string;
+  vaultAttachments?: VaultAttachment[];
   title: LocalizedText;
   scamCategory: LocalizedText;
   ruleSignals: LocalizedText[];

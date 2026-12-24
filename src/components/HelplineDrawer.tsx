@@ -1440,7 +1440,7 @@ export function SafetyHelplineWorkspace({
       onClick={(e) => e.stopPropagation()}
     >
       {/* 1. Compact Companion Header */}
-      <div className="relative flex flex-wrap items-center justify-between gap-2 bg-indigo-brand px-4 py-3 text-white sm:px-5">
+      <div className="relative flex flex-wrap items-center justify-between gap-2 bg-indigo-brand px-3.5 py-2 text-white sm:px-5 sm:py-3">
         <div className="flex items-center gap-2.5">
           <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-saffron-brand text-white shadow-xs">
             <Headset className="h-4 w-4" />
@@ -1464,7 +1464,7 @@ export function SafetyHelplineWorkspace({
                 {formatDurationSec(callSeconds)} • {LANG_NATIVE_BADGE[language]}
               </span>
             </div>
-            <p className="text-[10px] text-indigo-100/90 line-clamp-1">
+            <p className="hidden text-[10px] text-indigo-100/90 line-clamp-1 sm:block">
               {vCopy.aiIdentityNotice}
             </p>
           </div>
@@ -1771,7 +1771,7 @@ export function SafetyHelplineWorkspace({
         <>
           {/* Compact Pinned Sunlit Living Voice Stage */}
           <div
-            className={`mx-3 mt-2.5 shrink-0 rounded-2xl border p-3 shadow-2xs transition-colors sm:mx-4 ${
+            className={`mx-2 mt-1.5 shrink-0 rounded-2xl border p-2 shadow-2xs transition-colors sm:mx-4 sm:mt-2.5 sm:p-3 ${
               clipRecording
                 ? "border-emerald-300 bg-gradient-to-r from-emerald-50 via-surface to-emerald-50 text-emerald-950"
                 : studioMode === "speaking"
@@ -1847,7 +1847,7 @@ export function SafetyHelplineWorkspace({
                       {ttsProviderLabel}
                     </p>
                   ) : (
-                    <p className="truncate text-[11px] text-ink-secondary">
+                    <p className="hidden truncate text-[11px] text-ink-secondary sm:block">
                       {language === "mr"
                         ? "मराठी, हिंदी किंवा इंग्लिशमध्ये थेट बोला किंवा खाली टाइप करा"
                         : language === "hi"

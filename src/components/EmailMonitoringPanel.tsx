@@ -18,7 +18,11 @@ import {
   type AnalyzePayload,
   useUnityVault,
 } from "@/components/UnityVaultProvider";
-import { MODULE_WORKSPACE_COPY, pickText } from "@/data/translations";
+import {
+  MODULE_WORKSPACE_COPY,
+  pickText,
+  UI_COPY,
+} from "@/data/translations";
 import type { Language } from "@/types/unityvault";
 
 interface GmailStatusData {
@@ -238,9 +242,15 @@ export function EmailMonitoringPanel({
       <section className="space-y-4 rounded-3xl border border-border-warm bg-surface p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 rounded-full bg-indigo-tint px-3 py-1 text-xs font-bold text-indigo-brand">
-              <Mail className="h-3.5 w-3.5" />
-              <span>Google OAuth 2.0 • Read-Only (gmail.readonly)</span>
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-saffron-tint px-3 py-1 text-xs font-extrabold text-indigo-brand">
+              <Mail className="h-3.5 w-3.5 text-saffron-brand" />
+              <span>
+                {language === "hi"
+                  ? "रीड-ओनली सुरक्षित Gmail सुरक्षा"
+                  : language === "mr"
+                    ? "रीड-ओन्ली सुरक्षित Gmail सुरक्षा"
+                    : "Read-Only Gmail Guard"}
+              </span>
             </div>
             <h2 className="text-xl font-extrabold text-ink">
               {pickText(MODULE_WORKSPACE_COPY.emailTitle, language)}
@@ -464,7 +474,7 @@ export function EmailMonitoringPanel({
             className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-canvas px-3 py-1.5 text-xs font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
           >
             <FlaskConical className="h-3.5 w-3.5 text-indigo-brand" />
-            <span>Load Phishing Example</span>
+            <span>{pickText(UI_COPY.examplesBtnLabel, language)}</span>
           </button>
         </div>
 

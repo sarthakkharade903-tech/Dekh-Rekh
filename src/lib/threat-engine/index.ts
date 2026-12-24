@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dispatchThreatPushNotifications } from "@/lib/pushDispatcher";
 import {
+  attachSignedVaultUrls,
+  uploadAttachmentsToVault,
+} from "@/lib/scanVaultStorage";
+import {
   extractEntities,
   redactSensitiveText,
 } from "@/lib/threat-engine/extractors";
@@ -402,28 +406,58 @@ export async function runFiveStageThreatAnalysis(
   });
 
   // =========================================================================
-  // STAGE 5: Score Fusion, Guardrails & Persist Flagged Threats
+  // STAGE 5: Score Fusion, Vault Upload & Timeline Persistence
   // =========================================================================
   const fused = fuseRiskSignals({ rules, intel, ai });
   const finalScore = fused.finalScore;
   const riskLevel = scoreToRiskLevel(finalScore);
 
-  const shouldSave =
+  const isFlaggedForFamily =
     finalScore >= 20 ||
     rules.hardFloor > 0 ||
     intel.hardFloor > 0 ||
     ai.verdict === "suspicious" ||
     ai.verdict === "scam";
 
+  // Save ALL flagged threats (shared per family consent) AND all safe uploaded files / explicit QR / share scans (private only!)
+  const shouldPersistTimeline =
+    isFlaggedForFamily ||
+    hasAttachments ||
+    Boolean(input.qrString?.trim()) ||
+    Boolean(input.saveSafeScan);
+
+  const isPrivateRecord = !isFlaggedForFamily;
+
+  const aiContextSummary = (
+    ai.contentSummary ||
+    ai.explanation.en ||
+    redactedSnippet ||
+    ai.title.en
+  ).slice(0, 600);
+
+  const persistedSnippet =
+    combinedRawText || !hasAttachments
+      ? redactedSnippet || "Security scan event"
+      : redactSensitiveText(
+          `${aiContextSummary}${
+            attachments[0]?.fileName
+              ? ` [File: ${attachments[0].fileName}]`
+              : ""
+          }`
+        ).slice(0, 600);
+
   let threatId: string | null = null;
   let savedToDatabase = false;
+  let vaultAttachments = hasAttachments
+    ? await uploadAttachmentsToVault(input.userId, attachments)
+    : [];
 
-  if (shouldSave) {
-    const insertPayload = {
+  if (shouldPersistTimeline) {
+    const richPayload = {
       user_id: input.userId,
       source: input.source,
       title_i18n: ai.title,
-      flagged_snippet: redactedSnippet || "Flagged media or threat event",
+      flagged_snippet: persistedSnippet || "Flagged media or threat event",
       risk_score: finalScore,
       risk_level: riskLevel,
       scam_category_i18n: ai.scamCategory,
@@ -431,20 +465,59 @@ export async function runFiveStageThreatAnalysis(
       explanation_i18n: ai.explanation,
       recommended_actions_i18n: ai.recommendedActions,
       indicators,
-      status: "open",
+      is_private: isPrivateRecord,
+      attachments: vaultAttachments,
+      ai_context_summary: aiContextSummary,
+      status: isFlaggedForFamily ? "open" : "marked_safe",
     };
 
-    const { data: savedRow, error: saveErr } = await supabase
+    let { data: savedRow, error: saveErr } = await supabase
       .from("threat_events")
-      .insert(insertPayload)
+      .insert(richPayload)
       .select("id")
       .single();
+
+    // Graceful fallback if SQL migration 007 hasn't been executed yet (avoid storing private safe scans without is_private RLS protection!)
+    if (
+      saveErr &&
+      (saveErr.code === "42703" ||
+        saveErr.message.includes("attachments") ||
+        saveErr.message.includes("is_private"))
+    ) {
+      if (isFlaggedForFamily) {
+        const legacyPayload = {
+          user_id: input.userId,
+          source: input.source,
+          title_i18n: ai.title,
+          flagged_snippet: persistedSnippet || "Flagged media or threat event",
+          risk_score: finalScore,
+          risk_level: riskLevel,
+          scam_category_i18n: ai.scamCategory,
+          rule_signals_i18n: fused.mergedSignals,
+          explanation_i18n: ai.explanation,
+          recommended_actions_i18n: ai.recommendedActions,
+          indicators,
+          status: "open",
+        };
+        const legacyRes = await supabase
+          .from("threat_events")
+          .insert(legacyPayload)
+          .select("id")
+          .single();
+        savedRow = legacyRes.data;
+        saveErr = legacyRes.error;
+      }
+    }
 
     if (!saveErr && savedRow?.id) {
       threatId = savedRow.id;
       savedToDatabase = true;
 
-      if (savedRow.id !== "verified-dryrun-id" && !input.suppressPush) {
+      if (
+        isFlaggedForFamily &&
+        savedRow.id !== "verified-dryrun-id" &&
+        !input.suppressPush
+      ) {
         await dispatchThreatPushNotifications({
           ownerUserId: input.userId,
           threatId: savedRow.id,
@@ -457,24 +530,36 @@ export async function runFiveStageThreatAnalysis(
     }
   }
 
+  if (vaultAttachments.length > 0) {
+    const signedRows = await attachSignedVaultUrls([
+      { attachments: vaultAttachments },
+    ]);
+    vaultAttachments = signedRows[0]?.attachments ?? vaultAttachments;
+  }
+
   stageTraces.push({
     stage: 5,
-    name: "Score Fusion & Persistence",
-    status: shouldSave ? "flagged" : "passed",
-    detail: shouldSave
-      ? `Fused ${finalScore}/100 (${riskLevel}) -> saved to threat_events`
-      : `Fused ${finalScore}/100 (safe) -> not saved to protect privacy`,
+    name: "Score Fusion & Vault Save",
+    status: isFlaggedForFamily ? "flagged" : savedToDatabase ? "passed" : "passed",
+    detail: isFlaggedForFamily
+      ? `Fused ${finalScore}/100 (${riskLevel}) -> saved to Family Timeline`
+      : savedToDatabase
+        ? `Fused ${finalScore}/100 (safe) -> saved privately to your Vault Timeline`
+        : `Fused ${finalScore}/100 (safe) -> cleared locally`,
   });
 
   return {
-    decision: shouldSave ? "flagged_threat" : "analyzed_safe",
+    decision: isFlaggedForFamily ? "flagged_threat" : "analyzed_safe",
     savedToDatabase,
     threatId,
+    isPrivate: isPrivateRecord,
     cached,
     riskScore: finalScore,
     riskLevel,
     source: input.source,
-    redactedSnippet,
+    redactedSnippet: persistedSnippet,
+    aiContextSummary,
+    vaultAttachments,
     title: ai.title,
     scamCategory: ai.scamCategory,
     ruleSignals: fused.mergedSignals,

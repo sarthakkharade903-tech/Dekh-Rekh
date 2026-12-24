@@ -132,6 +132,7 @@ export async function POST(request: Request) {
       source: inferredSource,
       text: combinedText || "Shared media screenshot / document check",
       attachments,
+      saveSafeScan: true,
     });
 
     const target = new URL("/share-target", origin);

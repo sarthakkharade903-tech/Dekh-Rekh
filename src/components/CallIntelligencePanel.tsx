@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { RiskBadge } from "@/components/RiskBadge";
 import type { AnalyzePayload } from "@/components/UnityVaultProvider";
-import { MODULE_WORKSPACE_COPY, pickText } from "@/data/translations";
+import { MODULE_WORKSPACE_COPY, pickText, UI_COPY } from "@/data/translations";
 import { analyzePhoneFormatAndSeries } from "@/lib/phoneSeries";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import type { Language, ScamNumberRecord } from "@/types/unityvault";
@@ -186,7 +186,7 @@ export function CallIntelligencePanel({
                   className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink-secondary hover:bg-subtle hover:text-ink"
                 >
                   <FlaskConical className="h-3 w-3 text-indigo-brand" />
-                  <span>Try Sample</span>
+                  <span>{pickText(UI_COPY.examplesBtnLabel, language)}</span>
                   <ChevronDown className="h-3 w-3" />
                 </button>
                 {showSampleMenu && (
@@ -475,6 +475,7 @@ export function CallIntelligencePanel({
                     phoneNumber: phoneInput.trim() || undefined,
                     text: "Listen carefully to this call recording or voice note. Extract quoted coercive phrases, check for Digital Arrest, CBI/TRAI impersonation, KYC/OTP pressure, or remote app installs.",
                     files: [audioFile],
+                    saveSafeScan: true,
                   })
                 }
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-brand px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-soft disabled:opacity-55"
@@ -490,7 +491,14 @@ export function CallIntelligencePanel({
         <div className="space-y-3 rounded-3xl border border-border-warm bg-surface p-6">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-extrabold text-ink">
-              Reported Fraud Caller Directory
+              {pickText(
+                {
+                  en: "Reported Fraud Caller Directory",
+                  hi: "रिपोर्ट किए गए फ़र्ज़ी कॉलर्स की सूची",
+                  mr: "तक्रार केलेल्या फसव्या कॉलर्सची यादी",
+                },
+                language
+              )}
             </h2>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted">
               <PhoneCall className="h-3.5 w-3.5 text-saffron-brand" />

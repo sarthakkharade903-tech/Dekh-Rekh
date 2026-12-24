@@ -41,6 +41,7 @@ export interface AnalyzePayload {
   subject?: string;
   files?: File[];
   bypassCache?: boolean;
+  saveSafeScan?: boolean;
 }
 
 export interface HelplineContextData {
@@ -72,6 +73,7 @@ interface WorkspaceResponse {
   threats: ThreatEvent[];
   trustedEntities: TrustedEntity[];
   deviceTokens: DeviceToken[];
+  vaultSchemaPending?: boolean;
   pushInfo?: {
     vapidPublicKey: string | null;
     endpoints: string[];
@@ -82,6 +84,7 @@ interface WorkspaceResponse {
 interface UnityVaultContextValue {
   loading: boolean;
   schemaPending: boolean;
+  vaultSchemaPending: boolean;
   profile: UserProfile | null;
   language: Language;
   setLanguage: (lang: Language) => void;
@@ -164,6 +167,7 @@ export function UnityVaultProvider({
 
   const [loading, setLoading] = useState(!isAuthPage);
   const [schemaPending, setSchemaPending] = useState(false);
+  const [vaultSchemaPending, setVaultSchemaPending] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [language, setLanguageState] = useState<Language>("en");
   const [selectedMemberId, setSelectedMemberId] = useState<string>("all");
@@ -260,6 +264,7 @@ export function UnityVaultProvider({
         }
 
         setSchemaPending(false);
+        setVaultSchemaPending(Boolean(data.vaultSchemaPending));
         setProfile(data.profile);
         setLanguageState(data.profile.preferredLang || "en");
         setMembers(data.members);
@@ -441,6 +446,7 @@ export function UnityVaultProvider({
             fd.append("allowExternalEmailIntel", "true");
           }
           if (payload.bypassCache) fd.append("bypassCache", "true");
+          if (payload.saveSafeScan) fd.append("saveSafeScan", "true");
           for (const file of payload.files) {
             fd.append("files", file);
           }
@@ -466,7 +472,9 @@ export function UnityVaultProvider({
           lastLocalMutationAtRef.current = Date.now();
           void refreshWorkspace();
           showToast(
-            `Flagged (${data.analysis.riskScore}/100) and saved to Threat Feed.`
+            data.analysis.isPrivate
+              ? `Saved privately to your Vault (${data.analysis.riskScore}/100 Safe).`
+              : `Flagged (${data.analysis.riskScore}/100) and saved to Family Timeline.`
           );
         } else if (data.analysis.decision === "whitelist_safe") {
           showToast("Trusted Whitelist match — cleared locally.");
@@ -726,6 +734,7 @@ export function UnityVaultProvider({
             source: result.source,
             title: result.title,
             flaggedSnippet: result.redactedSnippet,
+            aiContextSummary: result.aiContextSummary,
             riskScore: result.riskScore,
             riskLevel: result.riskLevel,
             scamCategory: result.scamCategory,
@@ -910,6 +919,7 @@ export function UnityVaultProvider({
     () => ({
       loading: isAuthPage ? false : loading,
       schemaPending,
+      vaultSchemaPending,
       profile,
       language,
       setLanguage,
@@ -961,6 +971,7 @@ export function UnityVaultProvider({
       isAuthPage,
       loading,
       schemaPending,
+      vaultSchemaPending,
       profile,
       language,
       setLanguage,
