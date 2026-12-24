@@ -1,0 +1,50 @@
+[
+  {
+    "id": "investment-vip-ipo-scam",
+    "expectFlagged": true,
+    "expectRuleId": "investment-task-scam",
+    "source": "message",
+    "text": "SEBI Verified VIP Trading Group! Join our Telegram group with Prof. Mehta for institutional IPO allotment & guaranteed 8% daily profit in Nifty block trades. No risk, transfer Rs 25,000 via UPI to start."
+  },
+  {
+    "id": "prepaid-task-job-scam",
+    "expectFlagged": true,
+    "expectRuleId": "investment-task-scam",
+    "source": "message",
+    "text": "Part-time job offer! Earn Rs 3500 daily from home by completing YouTube like & prepaid task orders on Telegram. Instant daily income."
+  },
+  {
+    "id": "fake-sbi-customer-care",
+    "expectFlagged": true,
+    "expectRuleId": "fake-customer-care",
+    "source": "message",
+    "text": "SBI YONO Customer Care Support: Your failed UPI refund of Rs 4,900 is pending. Call SBI helpline officer directly on +91 98234 56789 immediately to claim refund."
+  },
+  {
+    "id": "digital-arrest-courier-voip",
+    "expectFlagged": true,
+    "expectRuleId": "digital-arrest",
+    "source": "call",
+    "phoneNumber": "+44 7911 123456",
+    "text": "FedEx Customs & Mumbai Police Cyber Cell: An illegal parcel with drugs linked to your Aadhaar was seized under PMLA money laundering. Stay on Skype video call in a closed room, do not inform family, and transfer Rs 50,000 to RBI verification account for court clearance."
+  },
+  {
+    "id": "benign-bank-otp-negative",
+    "expectFlagged": false,
+    "expectSkipAi": true,
+    "source": "message",
+    "text": "Your OTP for SBI txn of Rs 1,200 is 482910. Valid for 5 mins. Never share OTP with anyone."
+  },
+  {
+    "id": "official-sbi-helpline-negative",
+    "expectFlagged": false,
+    "source": "message",
+    "text": "SBI Customer Care reminder: If you spot suspicious activity, call our official toll-free helpline 1800 1234 or 1800 2100 only."
+  },
+  {
+    "id": "official-sbi-otp-with-1800-negative",
+    "expectFlagged": false,
+    "source": "message",
+    "text": "SBI Alert: OTP for txn Rs 500 is 123456. Never share OTP or PIN with anyone. For queries call 1800 1234."
+  }
+]

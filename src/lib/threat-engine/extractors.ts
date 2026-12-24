@@ -17,7 +17,7 @@ const REMOTE_APPS = [
 
 const APK_REGEX = /\b[\w.-]{1,64}\.apk\b/gi;
 const PHONE_CANDIDATE_REGEX =
-  /(?:\+91[\s-]?)?(?:0[\s-]?)?(?:1600[\s-]?\d{4,7}|140[\s-]?\d{4,7}|[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})\b/g;
+  /(?:\+(?!91\b)[1-9]\d{0,2}[\s-]?\d{6,12}|(?:\+91[\s-]?)?(?:0[\s-]?)?(?:1800(?:[\s-]?\d{2,4}){1,2}|1600[\s-]?\d{4,7}|140[\s-]?\d{4,7}|[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9}))\b/g;
 
 export function normalizeUrlCandidate(raw: string): string | null {
   const cleaned = raw.trim().replace(/[.,;:!?)'"\]]+$/, "");
@@ -46,10 +46,20 @@ export function normalizePhoneDigits(phone: string): {
   formatted91: string | null;
   series: PhoneSeriesType;
 } {
-  const digitsOnly = phone.replace(/\D/g, "");
+  const trimmed = phone.trim();
+  const digitsOnly = trimmed.replace(/\D/g, "");
+  if (digitsOnly.startsWith("1800") || digitsOnly.startsWith("911800")) {
+    return {
+      raw: trimmed,
+      digitsOnly,
+      last10: null,
+      formatted91: null,
+      series: "1800-tollfree",
+    };
+  }
   if (digitsOnly.startsWith("1600") || digitsOnly.startsWith("911600")) {
     return {
-      raw: phone.trim(),
+      raw: trimmed,
       digitsOnly,
       last10: null,
       formatted91: null,
@@ -58,17 +68,29 @@ export function normalizePhoneDigits(phone: string): {
   }
   if (digitsOnly.startsWith("140") || digitsOnly.startsWith("91140")) {
     return {
-      raw: phone.trim(),
+      raw: trimmed,
       digitsOnly,
       last10: digitsOnly.slice(-10),
       formatted91: null,
       series: "140-promo",
     };
   }
+  if (
+    (trimmed.startsWith("+") && !trimmed.startsWith("+91")) ||
+    (digitsOnly.length >= 11 && !digitsOnly.startsWith("91"))
+  ) {
+    return {
+      raw: trimmed,
+      digitsOnly,
+      last10: null,
+      formatted91: null,
+      series: "international",
+    };
+  }
   const stripped = digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
   if (/^[6-9]\d{9}$/.test(stripped)) {
     return {
-      raw: phone.trim(),
+      raw: trimmed,
       digitsOnly,
       last10: stripped,
       formatted91: `+91 ${stripped.slice(0, 5)} ${stripped.slice(5)}`,
@@ -76,7 +98,7 @@ export function normalizePhoneDigits(phone: string): {
     };
   }
   return {
-    raw: phone.trim(),
+    raw: trimmed,
     digitsOnly,
     last10: digitsOnly.length >= 8 ? digitsOnly : null,
     formatted91: null,
@@ -204,4 +226,15 @@ export function redactSensitiveText(input: string): string {
   );
 
   return out.slice(0, 900);
+}
+
+/**
+ * Strips genuine bank advisory disclaimers ("never share OTP", "do not share PIN")
+ * on a scratch string so legitimate alerts are not misread as credential theft.
+ */
+export function stripSafeOtpDisclaimers(text: string): string {
+  return text.replace(
+    /\b(?:never|do\s+not|don'?t)\s+(?:share|disclose|tell|reveal|give)\s+(?:your\s+)?(?:otp|upi\s*pin|mpin|atm\s*pin|pin|cvv|passcode)(?:\s*(?:or|\/|,)\s*(?:otp|upi\s*pin|mpin|atm\s*pin|pin|cvv|passcode))*\b/gi,
+    " "
+  );
 }
