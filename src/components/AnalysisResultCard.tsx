@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Cpu,
   Database,
   ExternalLink,
@@ -21,6 +23,72 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import { VaultMediaList } from "@/components/VaultMediaList";
 import { pickText } from "@/data/translations";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
+
+const RESULT_LABELS = {
+  cached: { en: "Cached", hi: "कैश्ड", mr: "कॅश केलेले" },
+  vaultStored: {
+    en: "Stored In Your Supabase Vault Timeline",
+    hi: "आपके Supabase वॉल्ट टाइमलाइन में सहेजा गया",
+    mr: "तुमच्या Supabase वॉल्ट टाइमलाइनमध्ये जतन केले",
+  },
+  upiWarningPrefix: {
+    en: "⚠️ Entering your UPI PIN for this QR DEDUCTS ₹",
+    hi: "⚠️ इस QR पर UPI PIN डालने से ₹",
+    mr: "⚠️ या QR साठी UPI PIN टाकल्यास ₹",
+  },
+  upiWarningSuffix: {
+    en: " — scanning a QR NEVER deposits money!",
+    hi: " कट जाएंगे — QR स्कैन करने से कभी पैसे नहीं आते!",
+    mr: " खात्यातून कटतील — QR स्कॅन केल्याने कधीही पैसे मिळत नाहीत!",
+  },
+  payeeName: { en: "Payee Name (pn)", hi: "पाने वाले का नाम (pn)", mr: "पैसे घेणाऱ्याचे नाव (pn)" },
+  upiId: { en: "UPI ID (pa)", hi: "UPI आईडी (pa)", mr: "UPI आयडी (pa)" },
+  lockedAmount: { en: "Locked Amount (am)", hi: "तय राशि (am)", mr: "निश्चित रक्कम (am)" },
+  openAmount: { en: "None (Open Amount)", hi: "कोई तय राशि नहीं", mr: "रक्कम निश्चित नाही" },
+  noteCode: { en: "Note / Code (tn/mc)", hi: "विवरण / कोड (tn/mc)", mr: "नोंद / कोड (tn/mc)" },
+  detectedSignals: { en: "Detected Signals", hi: "पहचाने गए खतरे के संकेत", mr: "आढळलेले धोक्याचे संकेत" },
+  whatToDoNext: { en: "What To Do Next", hi: "आगे क्या करें", mr: "पुढे काय करावे" },
+  urlChecksHeading: {
+    en: "URL & Threat Intelligence Checks",
+    hi: "लिंक व सुरक्षा डेटाबेस जांच",
+    mr: "लिंक व सुरक्षा डेटाबेस तपासणी",
+  },
+  noUrlHit: { en: "No URL feed hit", hi: "डेटाबेस में हिट नहीं", mr: "फीडमध्ये नोंद नाही" },
+  callerCheckHeading: {
+    en: "Caller Telecom & VoIP Check",
+    hi: "कॉलर टेलीकॉम व VoIP जांच",
+    mr: "कॉलर टेलिकॉम व VoIP तपासणी",
+  },
+  cachedIntel: { en: "Cached Intel (0 Quota)", hi: "कैश्ड जानकारी", mr: "कॅश केलेली माहिती" },
+  lineType: { en: "Line Type", hi: "कॉल लाइन प्रकार", mr: "लाइन प्रकार" },
+  carrier: { en: "Carrier", hi: "नेटवर्क ऑपरेटर", mr: "नेटवर्क कंपनी" },
+  region: { en: "Region", hi: "क्षेत्र", mr: "प्रदेश" },
+  riskRating: { en: "Risk Rating", hi: "जोखिम स्तर", mr: "धोका पातळी" },
+  unknownVal: { en: "Unknown", hi: "अज्ञात", mr: "अज्ञात" },
+  normalVal: { en: "Normal", hi: "सामान्य", mr: "सामान्य" },
+  emailAuthHeading: {
+    en: "Sender Domain Authentication Check",
+    hi: "ईमेल प्रेषक डोमेन जांच",
+    mr: "ईमेल पाठवणाऱ्या डोमेनची तपासणी",
+  },
+  cachedDomain: { en: "Cached Domain (0 Quota)", hi: "कैश्ड डोमेन", mr: "कॅश डोमेन" },
+  senderDomain: { en: "Sender Domain", hi: "प्रेषक डोमेन", mr: "पाठवणारे डोमेन" },
+  mailServerMx: { en: "Mail Server (MX)", hi: "मेल सर्वर (MX)", mr: "मेल सर्व्हर (MX)" },
+  validMx: { en: "Valid MX Record", hi: "वैध MX रिकॉर्ड", mr: "वैध MX नोंद" },
+  noValidMx: { en: "No Valid MX Record", hi: "वैध MX रिकॉर्ड नहीं", mr: "वैध MX नोंद नाही" },
+  domainType: { en: "Domain Type", hi: "डोमेन प्रकार", mr: "डोमेन प्रकार" },
+  burnerDomain: { en: "Disposable Burner Domain ⚠️", hi: "अस्थायी नकली डोमेन ⚠️", mr: "तात्पुरते बनावट डोमेन ⚠️" },
+  publicWebmail: { en: "Public Webmail", hi: "साधारण पब्लिक ईमेल", mr: "सार्वजनिक ईमेल" },
+  customOrgDomain: { en: "Custom / Org Domain", hi: "संस्था का डोमेन", mr: "संस्थेचे डोमेन" },
+  sharing: { en: "Sharing...", hi: "साझा हो रहा है...", mr: "शेअर होत आहे..." },
+  sharedFamily: { en: "Shared With Family", hi: "परिवार को भेजा गया", mr: "कुटुंबाला पाठवले" },
+  dial1930: { en: "Dial 1930 Helpline", hi: "1930 हेल्पलाइन कॉल करें", mr: "१९३० हेल्पलाइनवर कॉल करा" },
+  copyVerdict: { en: "Copy Verdict Summary", hi: "सुरक्षा सारांश कॉपी करें", mr: "निष्कर्ष सारांश कॉपी करा" },
+  copiedVerdict: { en: "Copied Safe Summary", hi: "सारांश कॉपी हो गया", mr: "सारांश कॉपी झाला" },
+  pipelineAudit: { en: "Pipeline Audit", hi: "जांच चरण विवरण", mr: "तपासणी टप्पे" },
+  stagesUnit: { en: "Stages", hi: "चरण", mr: "टप्पे" },
+  engineExec: { en: "Engine Execution", hi: "इंजन निष्पादन", mr: "इंजिन तपासणी" },
+} as const;
 
 export function AnalysisResultCard({
   result,
@@ -40,6 +108,7 @@ export function AnalysisResultCard({
   );
   const [explicitlyShared, setExplicitlyShared] = useState(false);
   const [showStages, setShowStages] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   const isFlagged = result.decision === "flagged_threat";
   const isHighOrCritical = isFlagged && result.riskScore >= 65;
@@ -102,6 +171,42 @@ export function AnalysisResultCard({
     });
   };
 
+  const handleCopySafeSummary = async () => {
+    const safeTitle = pickText(result.title, language);
+    const safeExplanation = pickText(result.explanation, language).replace(
+      /https?:\/\/[^\s)]+/gi,
+      "[blocked-link]"
+    );
+    const signalsText = result.ruleSignals
+      .slice(0, 3)
+      .map((s) => `- ${pickText(s, language).replace(/https?:\/\/[^\s)]+/gi, "[blocked-link]")}`)
+      .join("\n");
+    const stepsText = result.recommendedActions
+      .slice(0, 3)
+      .map((a) => `- ${pickText(a, language)}`)
+      .join("\n");
+
+    const summary = [
+      `Dekh-Rekh Safety Check: ${safeTitle}`,
+      `Risk Score: ${result.riskScore}/100 (${result.riskLevel.toUpperCase()})`,
+      "",
+      safeExplanation,
+      signalsText ? `\n${pickText(RESULT_LABELS.detectedSignals, language)}:\n${signalsText}` : "",
+      stepsText ? `\n${pickText(RESULT_LABELS.whatToDoNext, language)}:\n${stepsText}` : "",
+      "\n(Never share OTP/UPI PIN. Emergency Cyber Helpline: 1930)",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
+  };
+
   return (
     <section className={`space-y-4 rounded-3xl border-2 p-6 ${borderStyle}`}>
       {/* Header Summary */}
@@ -118,7 +223,7 @@ export function AnalysisResultCard({
           </span>
           {result.cached && (
             <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
-              Cached
+              {pickText(RESULT_LABELS.cached, language)}
             </span>
           )}
         </div>
@@ -140,7 +245,7 @@ export function AnalysisResultCard({
       {result.vaultAttachments && result.vaultAttachments.length > 0 && (
         <div className="space-y-1.5 rounded-2xl border border-amber-200 bg-white p-3.5">
           <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-brand">
-            Stored In Your Supabase Vault Timeline
+            {pickText(RESULT_LABELS.vaultStored, language)}
           </div>
           <VaultMediaList attachments={result.vaultAttachments} />
         </div>
@@ -151,28 +256,31 @@ export function AnalysisResultCard({
         <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-4 text-xs">
           {Number.parseFloat(result.upiDetails.am || "0") > 0 && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 font-bold text-red-900">
-              ⚠️ Entering your UPI PIN for this QR DEDUCTS ₹
-              {result.upiDetails.am} — scanning a QR NEVER deposits money!
+              {pickText(RESULT_LABELS.upiWarningPrefix, language)}
+              {result.upiDetails.am}
+              {pickText(RESULT_LABELS.upiWarningSuffix, language)}
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <span className="font-semibold text-ink-muted">
-                Payee Name (pn)
+                {pickText(RESULT_LABELS.payeeName, language)}
               </span>
               <div className="mt-0.5 truncate font-bold text-ink">
                 {result.upiDetails.pn || "—"}
               </div>
             </div>
             <div>
-              <span className="font-semibold text-ink-muted">UPI ID (pa)</span>
+              <span className="font-semibold text-ink-muted">
+                {pickText(RESULT_LABELS.upiId, language)}
+              </span>
               <div className="mt-0.5 truncate font-mono font-bold text-ink">
                 {result.upiDetails.pa || "—"}
               </div>
             </div>
             <div>
               <span className="font-semibold text-ink-muted">
-                Locked Amount (am)
+                {pickText(RESULT_LABELS.lockedAmount, language)}
               </span>
               <div
                 className={`mt-0.5 font-mono font-extrabold ${
@@ -183,12 +291,12 @@ export function AnalysisResultCard({
               >
                 {result.upiDetails.am
                   ? `${result.upiDetails.cu ?? "INR"} ${result.upiDetails.am}`
-                  : "None (Open Amount)"}
+                  : pickText(RESULT_LABELS.openAmount, language)}
               </div>
             </div>
             <div>
               <span className="font-semibold text-ink-muted">
-                Note / Code (tn/mc)
+                {pickText(RESULT_LABELS.noteCode, language)}
               </span>
               <div className="mt-0.5 truncate text-ink">
                 {[result.upiDetails.tn, result.upiDetails.mc]
@@ -205,7 +313,7 @@ export function AnalysisResultCard({
         {result.ruleSignals.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-border-warm bg-surface/90 p-4">
             <div className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
-              Detected Signals
+              {pickText(RESULT_LABELS.detectedSignals, language)}
             </div>
             <ul className="space-y-1.5 text-xs text-ink">
               {result.ruleSignals.map((r, idx) => (
@@ -221,7 +329,7 @@ export function AnalysisResultCard({
         {result.recommendedActions.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-border-warm bg-surface/90 p-4">
             <div className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
-              What To Do Next
+              {pickText(RESULT_LABELS.whatToDoNext, language)}
             </div>
             <ul className="space-y-1.5 text-xs text-ink">
               {result.recommendedActions.map((act, idx) => (
@@ -238,7 +346,7 @@ export function AnalysisResultCard({
       {result.intelSummary.urlChecks.length > 0 && (
         <div className="space-y-1.5 rounded-2xl border border-border-warm bg-surface p-3.5 text-xs">
           <div className="font-bold uppercase tracking-wide text-ink-secondary">
-            URL &amp; Threat Intelligence Checks
+            {pickText(RESULT_LABELS.urlChecksHeading, language)}
           </div>
           {result.intelSummary.urlChecks.map((u, idx) => (
             <div
@@ -261,7 +369,7 @@ export function AnalysisResultCard({
                     u.webRiskHit ||
                     u.urlhausHit ||
                     `VT: ${u.virusTotalMalicious} hits`
-                  : "No URL feed hit"}
+                  : pickText(RESULT_LABELS.noUrlHit, language)}
               </span>
             </div>
           ))}
@@ -272,37 +380,47 @@ export function AnalysisResultCard({
         <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold uppercase tracking-wide text-ink-secondary">
-              Caller Telecom &amp; VoIP Check
+              {pickText(RESULT_LABELS.callerCheckHeading, language)}
             </span>
             <span className="rounded-full bg-indigo-tint px-2.5 py-0.5 text-[11px] font-bold text-indigo-brand">
               {result.intelSummary.phoneIntel.fromCache
-                ? "Cached Intel (0 Quota)"
+                ? pickText(RESULT_LABELS.cachedIntel, language)
                 : result.intelSummary.phoneIntel.provider}
             </span>
           </div>
           <div className="grid gap-2 sm:grid-cols-4">
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Line Type</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.lineType, language)}
+              </div>
               <div className="mt-0.5 font-bold uppercase text-ink">
-                {result.intelSummary.phoneIntel.lineType || "Unknown"}
+                {result.intelSummary.phoneIntel.lineType ||
+                  pickText(RESULT_LABELS.unknownVal, language)}
               </div>
             </div>
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Carrier</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.carrier, language)}
+              </div>
               <div className="mt-0.5 truncate font-bold text-ink">
                 {result.intelSummary.phoneIntel.carrier || "—"}
               </div>
             </div>
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Region</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.region, language)}
+              </div>
               <div className="mt-0.5 truncate font-bold text-ink">
                 {result.intelSummary.phoneIntel.location || "—"}
               </div>
             </div>
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Risk Rating</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.riskRating, language)}
+              </div>
               <div className="mt-0.5 font-bold uppercase text-ink">
-                {result.intelSummary.phoneIntel.riskLevel || "Normal"}
+                {result.intelSummary.phoneIntel.riskLevel ||
+                  pickText(RESULT_LABELS.normalVal, language)}
               </div>
             </div>
           </div>
@@ -313,23 +431,27 @@ export function AnalysisResultCard({
         <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold uppercase tracking-wide text-ink-secondary">
-              Sender Domain Authentication Check
+              {pickText(RESULT_LABELS.emailAuthHeading, language)}
             </span>
             <span className="rounded-full bg-indigo-tint px-2.5 py-0.5 text-[11px] font-bold text-indigo-brand">
               {result.intelSummary.emailDomainIntel.fromCache
-                ? "Cached Domain (0 Quota)"
+                ? pickText(RESULT_LABELS.cachedDomain, language)
                 : result.intelSummary.emailDomainIntel.provider}
             </span>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Sender Domain</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.senderDomain, language)}
+              </div>
               <div className="mt-0.5 truncate font-mono font-bold text-ink">
                 @{result.intelSummary.emailDomainIntel.domain}
               </div>
             </div>
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Mail Server (MX)</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.mailServerMx, language)}
+              </div>
               <div
                 className={`mt-0.5 font-bold ${
                   result.intelSummary.emailDomainIntel.hasMxRecords
@@ -338,18 +460,20 @@ export function AnalysisResultCard({
                 }`}
               >
                 {result.intelSummary.emailDomainIntel.hasMxRecords
-                  ? "Valid MX Record"
-                  : "No Valid MX Record"}
+                  ? pickText(RESULT_LABELS.validMx, language)
+                  : pickText(RESULT_LABELS.noValidMx, language)}
               </div>
             </div>
             <div className="rounded-xl bg-canvas p-2.5">
-              <div className="text-ink-muted">Domain Type</div>
+              <div className="text-ink-muted">
+                {pickText(RESULT_LABELS.domainType, language)}
+              </div>
               <div className="mt-0.5 font-bold text-ink">
                 {result.intelSummary.emailDomainIntel.isDisposable
-                  ? "Disposable Burner Domain ⚠️"
+                  ? pickText(RESULT_LABELS.burnerDomain, language)
                   : result.intelSummary.emailDomainIntel.isFreeEmail
-                    ? "Public Webmail"
-                    : "Custom / Org Domain"}
+                    ? pickText(RESULT_LABELS.publicWebmail, language)
+                    : pickText(RESULT_LABELS.customOrgDomain, language)}
               </div>
             </div>
           </div>
@@ -422,14 +546,31 @@ export function AnalysisResultCard({
             <Share2 className="h-3.5 w-3.5" />
             <span>
               {sharing
-                ? "Sharing..."
+                ? pickText(RESULT_LABELS.sharing, language)
                 : explicitlyShared
-                  ? "Shared With Family"
+                  ? pickText(RESULT_LABELS.sharedFamily, language)
                   : language === "hi"
                     ? "परिवार से जांच कराएं"
                     : language === "mr"
                       ? "कुटुंबाकडून तपासा"
                       : "Share With Family"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopySafeSummary()}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-xs font-bold text-ink hover:bg-subtle"
+          >
+            {copiedSummary ? (
+              <Check className="h-3.5 w-3.5 text-emerald-700" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 text-indigo-brand" />
+            )}
+            <span>
+              {copiedSummary
+                ? pickText(RESULT_LABELS.copiedVerdict, language)
+                : pickText(RESULT_LABELS.copyVerdict, language)}
             </span>
           </button>
 
@@ -456,7 +597,7 @@ export function AnalysisResultCard({
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700"
             >
               <Phone className="h-3.5 w-3.5" />
-              <span>Dial 1930 Helpline</span>
+              <span>{pickText(RESULT_LABELS.dial1930, language)}</span>
             </a>
           )}
         </div>
@@ -466,7 +607,10 @@ export function AnalysisResultCard({
           onClick={() => setShowStages((v) => !v)}
           className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-ink-secondary hover:bg-black/5 hover:text-ink"
         >
-          <span>Pipeline Audit ({result.stages.length} Stages)</span>
+          <span>
+            {pickText(RESULT_LABELS.pipelineAudit, language)} (
+            {result.stages.length} {pickText(RESULT_LABELS.stagesUnit, language)})
+          </span>
           {showStages ? (
             <ChevronUp className="h-3.5 w-3.5" />
           ) : (
@@ -479,7 +623,7 @@ export function AnalysisResultCard({
       {showStages && (
         <div className="space-y-2 rounded-2xl border border-black/10 bg-surface/80 p-3.5">
           <div className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
-            Engine Execution ({result.aiProvider})
+            {pickText(RESULT_LABELS.engineExec, language)} ({result.aiProvider})
           </div>
           <div className="grid gap-1.5 sm:grid-cols-2">
             {result.stages.map((s) => (

@@ -1,6 +1,6 @@
 import type { UpiDetails } from "@/lib/threat-engine/types";
 
-const UPI_URI_REGEX = /upi:\/\/pay\?[^\s<>"')\]}]+/gi;
+const UPI_URI_REGEX = /upi:\/\/(pay|mandate|collect)\?[^\s<>"')\]}]+/gi;
 
 const LURE_KEYWORDS = [
   "cashback",
@@ -14,6 +14,19 @@ const LURE_KEYWORDS = [
   "kyc",
   "verify",
   "kbc",
+];
+
+const FAKE_DESK_WORDS = [
+  "support",
+  "helpline",
+  "refund",
+  "care",
+  "customer",
+  "cashback",
+  "prize",
+  "kyc",
+  "verify",
+  "officer",
 ];
 
 const OFFICIAL_IMPERSONATION_WORDS = [
@@ -50,6 +63,21 @@ export function parseUpiLinks(input: string): UpiDetails[] {
       const flags: string[] = [];
       let riskBoost = 0;
 
+      const schemeMatch = raw.match(/^upi:\/\/(pay|mandate|collect)\?/i);
+      const upiAction = schemeMatch?.[1]?.toLowerCase() ?? "pay";
+
+      if (upiAction === "mandate") {
+        flags.push(
+          "UPI AutoPay MANDATE trap — approving authorizes recurring automatic debits from your account"
+        );
+        riskBoost += 58;
+      } else if (upiAction === "collect") {
+        flags.push(
+          "UPI Collect request — entering PIN sends money OUT instead of receiving funds"
+        );
+        riskBoost += 38;
+      }
+
       if (cu && cu.toUpperCase() !== "INR") {
         flags.push(`Non-INR UPI currency (${cu})`);
         riskBoost += 35;
@@ -60,10 +88,30 @@ export function parseUpiLinks(input: string): UpiDetails[] {
       const hasLureContext = LURE_KEYWORDS.some((kw) =>
         combinedNote.includes(kw)
       );
+      const hasFakeDeskInPayee = FAKE_DESK_WORDS.some((w) =>
+        `${pn ?? ""} ${pa ?? ""}`.toLowerCase().includes(w)
+      );
 
-      if (Number.isFinite(amountNum) && amountNum > 0) {
+      if (hasFakeDeskInPayee) {
+        flags.push(
+          `Payee name/handle (${pn || pa}) uses fake support, refund, or verification wording`
+        );
+        riskBoost += 26;
+      }
+
+      if (Number.isFinite(amountNum) && amountNum === 0 && (upiAction === "mandate" || hasLureContext)) {
+        flags.push(
+          "Zero-rupee (₹0) verification / mandate check — commonly abused to authorize AutoPay mandates"
+        );
+        riskBoost += 28;
+      } else if (Number.isFinite(amountNum) && amountNum > 0) {
         flags.push(`Pre-filled debit amount: ₹${amountNum.toLocaleString("en-IN")}`);
-        riskBoost += 18;
+        riskBoost += amountNum >= 5000 ? 34 : 18;
+        if (amountNum >= 5000) {
+          flags.push(
+            `High-value pre-filled UPI request (₹${amountNum.toLocaleString("en-IN")}) — verify before entering PIN`
+          );
+        }
         if (hasLureContext) {
           flags.push(
             "Cashback/reward/refund lure paired with pre-filled debit amount (entering PIN deducts money)"
