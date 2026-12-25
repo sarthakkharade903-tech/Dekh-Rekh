@@ -40,3 +40,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Android TWA keys, local credentials, & binary build outputs (NEVER commit)
+Important Credentials of Dekh-rekh.txt
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+/twa/app/build/
+/twa/build/
+/twa/.gradle/
+/twa/local.properties

@@ -154,7 +154,7 @@ interface UnityVaultContextValue {
 
 const UnityVaultContext = createContext<UnityVaultContextValue | null>(null);
 
-const PUBLIC_AUTH_ROUTES = ["/login", "/signup"];
+const PUBLIC_AUTH_ROUTES = ["/login", "/signup", "/privacy"];
 
 export function UnityVaultProvider({
   children,

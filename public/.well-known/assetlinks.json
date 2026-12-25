@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.dekhrekh.shield",
+      "sha256_cert_fingerprints": [
+        "87:A8:1C:1D:A7:38:59:6B:53:DC:3F:41:02:0E:3B:79:D0:40:71:EA:1D:45:4F:CC:7C:63:7A:B8:1A:C6:AB:08"
+      ]
+    }
+  }
+]

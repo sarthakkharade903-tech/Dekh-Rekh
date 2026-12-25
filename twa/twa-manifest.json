@@ -1,0 +1,105 @@
+{
+    "packageId":  "app.dekhrekh.shield",
+    "host":  "dekh-rekh.vercel.app",
+    "name":  "Dekh-Rekh",
+    "launcherName":  "Dekh-Rekh",
+    "display":  "standalone",
+    "themeColor":  "#1E1B4B",
+    "themeColorDark":  "#000000",
+    "navigationColor":  "#000000",
+    "navigationColorDark":  "#000000",
+    "navigationDividerColor":  "#000000",
+    "navigationDividerColorDark":  "#000000",
+    "backgroundColor":  "#FFFBF5",
+    "enableNotifications":  true,
+    "startUrl":  "/",
+    "iconUrl":  "https://dekh-rekh.vercel.app/icon-512.png",
+    "maskableIconUrl":  "https://dekh-rekh.vercel.app/icon-512.png",
+    "monochromeIconUrl":  "https://dekh-rekh.vercel.app/badge-72.png",
+    "splashScreenFadeOutDuration":  300,
+    "signingKey":  {
+                       "path":  "D:\\Apps\\VSCodeTools\\DekhRekh-Keys\\dekhrekh-upload.keystore",
+                       "alias":  "dekhrekh"
+                   },
+    "appVersionName":  "1",
+    "appVersionCode":  1,
+    "shortcuts":  [
+                      {
+                          "name":  "Scan Message or PDF",
+                          "shortName":  "Scan SMS",
+                          "url":  "https://dekh-rekh.vercel.app/tools/message-guard",
+                          "chosenIconUrl":  "https://dekh-rekh.vercel.app/icon-192.png"
+                      },
+                      {
+                          "name":  "Verify Payment QR",
+                          "shortName":  "QR Guard",
+                          "url":  "https://dekh-rekh.vercel.app/tools/qr-guard",
+                          "chosenIconUrl":  "https://dekh-rekh.vercel.app/icon-192.png"
+                      },
+                      {
+                          "name":  "Call AI Safety Bot",
+                          "shortName":  "Safety Bot",
+                          "url":  "https://dekh-rekh.vercel.app/helpline",
+                          "chosenIconUrl":  "https://dekh-rekh.vercel.app/icon-192.png"
+                      }
+                  ],
+    "generatorApp":  "bubblewrap-cli",
+    "webManifestUrl":  "https://dekh-rekh.vercel.app/manifest.webmanifest",
+    "fallbackType":  "customtabs",
+    "features":  {
+
+                 },
+    "alphaDependencies":  {
+                              "enabled":  false
+                          },
+    "enableSiteSettingsShortcut":  true,
+    "isChromeOSOnly":  false,
+    "isMetaQuest":  false,
+    "fullScopeUrl":  "https://dekh-rekh.vercel.app/",
+    "minSdkVersion":  21,
+    "shareTarget":  {
+                        "action":  "https://dekh-rekh.vercel.app/api/share-receiver",
+                        "method":  "POST",
+                        "enctype":  "multipart/form-data",
+                        "params":  {
+                                       "title":  "title",
+                                       "text":  "text",
+                                       "url":  "url",
+                                       "files":  [
+                                                     {
+                                                         "name":  "files",
+                                                         "accept":  [
+                                                                        "image/*",
+                                                                        "application/pdf",
+                                                                        "audio/*",
+                                                                        "text/*"
+                                                                    ]
+                                                     }
+                                                 ]
+                                   }
+                    },
+    "orientation":  "portrait-primary",
+    "fingerprints":  [
+                         {
+                             "name":  "local-upload-key",
+                             "value":  "87:A8:1C:1D:A7:38:59:6B:53:DC:3F:41:02:0E:3B:79:D0:40:71:EA:1D:45:4F:CC:7C:63:7A:B8:1A:C6:AB:08"
+                         }
+                     ],
+    "additionalTrustedOrigins":  [
+
+                                 ],
+    "retainedBundles":  [
+
+                        ],
+    "protocolHandlers":  [
+
+                         ],
+    "fileHandlers":  [
+
+                     ],
+    "launchHandlerClientMode":  "",
+    "displayOverride":  [
+
+                        ],
+    "appVersion":  "1"
+}

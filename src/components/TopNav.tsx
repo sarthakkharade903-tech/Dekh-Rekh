@@ -28,6 +28,8 @@ export function TopNav() {
 
   const isAuthPage =
     pathname.startsWith("/login") || pathname.startsWith("/signup");
+  const isPrivacyPage = pathname.startsWith("/privacy");
+  const hideAppChrome = isAuthPage || isPrivacyPage;
 
   const openAlertsCount = threats.filter(
     (t) => t.status === "open" && !t.isPrivate
@@ -48,7 +50,7 @@ export function TopNav() {
           <div className="flex items-center gap-5">
             <ShieldBrand href={isAuthPage ? "/login" : "/"} />
 
-            {!isAuthPage && (
+            {!hideAppChrome && (
               <nav
                 aria-label="Primary"
                 className="hidden items-center gap-1.5 sm:flex"
@@ -141,7 +143,7 @@ export function TopNav() {
               ))}
             </div>
 
-            {!isAuthPage && (
+            {!hideAppChrome && (
               <>
                 <button
                   type="button"
@@ -163,7 +165,7 @@ export function TopNav() {
       </header>
 
       {/* Native-Style Fixed Bottom App Bar on Mobile (Thumb-Friendly) */}
-      {!isAuthPage && (
+      {!hideAppChrome && (
         <nav
           aria-label="Mobile Navigation"
           className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-border-warm bg-white/95 px-2 py-1.5 shadow-[0_-8px_24px_-16px_rgba(36,20,71,0.2)] backdrop-blur-md sm:hidden"

@@ -210,7 +210,13 @@ export default function SignupPage() {
       </div>
 
       <p className="mt-4 text-center text-xs text-ink-muted">
-        {pickText(AUTH_COPY.privacyFooter, language)}
+        {pickText(AUTH_COPY.privacyFooter, language)}{" "}
+        <Link
+          href="/privacy"
+          className="font-bold text-indigo-brand underline underline-offset-4 hover:text-saffron-brand"
+        >
+          Privacy Policy
+        </Link>
       </p>
     </div>
   );

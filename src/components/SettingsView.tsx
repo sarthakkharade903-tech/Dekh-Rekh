@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   Bell,
   BellOff,
@@ -11,6 +13,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileCheck2,
   KeyRound,
   LogOut,
   Phone,
@@ -33,6 +36,7 @@ import type { Language } from "@/types/unityvault";
 const LANGUAGES: Language[] = ["en", "hi", "mr"];
 
 export function SettingsView() {
+  const router = useRouter();
   const {
     profile,
     language,
@@ -70,6 +74,36 @@ export function SettingsView() {
     type: "error" | "success";
     message: string;
   } | null>(null);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+    setDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch("/api/profile", { method: "DELETE" });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setDeleteError(data.error || "Could not delete account.");
+        setDeletingAccount(false);
+        return;
+      }
+      const supabase = createClient();
+      await supabase.auth.signOut().catch(() => {});
+      router.push("/login?deleted=1");
+      router.refresh();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete account."
+      );
+      setDeletingAccount(false);
+    }
+  };
 
   const effectiveName = nameInput ?? profile?.fullName ?? "";
   const effectivePhone = phoneInput ?? profile?.phone ?? "";
@@ -532,6 +566,138 @@ export function SettingsView() {
               </ul>
             )}
           </div>
+        )}
+      </section>
+
+      {/* Privacy Policy & Permanent Account Deletion (Google Play Requirement) */}
+      <section className="rounded-3xl border border-border-warm bg-surface p-6 shadow-xs">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-indigo-brand">
+              <FileCheck2 className="h-5 w-5 text-saffron-brand" />
+              <span>
+                {language === "hi"
+                  ? "गोपनीयता नीति और डेटा सुरक्षा"
+                  : language === "mr"
+                    ? "गोपनीयता धोरण आणि डेटा सुरक्षा"
+                    : "Privacy Policy & Data Safety"}
+              </span>
+            </h2>
+            <p className="max-w-2xl text-xs leading-relaxed text-ink-secondary">
+              {language === "hi"
+                ? "देखें कि कौन सा डेटा निजी रहता है, परिवार लिंक कैसे काम करता है और अपनी फ़ाइलें कैसे प्रबंधित करें।"
+                : language === "mr"
+                  ? "कोणता डेटा खाजगी राहतो, कुटुंब जोडणी कशी काम करते आणि तुमच्या फाइल्स कशा व्यवस्थापित कराव्यात ते पहा."
+                  : "Review how Dekh-Rekh keeps private messages off external servers, manages private Scan Vault storage, and handles family permissions."}
+            </p>
+          </div>
+          <Link
+            href="/privacy"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-border-warm bg-canvas px-4 text-xs font-bold text-indigo-brand hover:bg-subtle"
+          >
+            {language === "hi"
+              ? "गोपनीयता नीति पढ़ें"
+              : language === "mr"
+                ? "गोपनीयता धोरण पहा"
+                : "Read Privacy Policy"}
+          </Link>
+        </div>
+      </section>
+
+      <section className="rounded-3xl border-2 border-red-200 bg-red-50/40 p-6 shadow-xs">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-red-900">
+              <AlertTriangle className="h-5 w-5 text-red-600" />
+              <span>
+                {language === "hi"
+                  ? "स्थायी खाता हटाना"
+                  : language === "mr"
+                    ? "कायमस्वरूपी खाते हटवा"
+                    : "Permanent Account Deletion"}
+              </span>
+            </h2>
+            <p className="max-w-2xl text-xs leading-relaxed text-red-900/85">
+              {language === "hi"
+                ? "आपका खाता, परिवार लिंक, सुरक्षा बॉट चैट, Gmail टोकन और वॉल्ट फ़ाइलें तुरंत स्थायी रूप से हटा दी जाएंगी।"
+                : language === "mr"
+                  ? "तुमचे खाते, कुटुंब जोडण्या, सुरक्षा बॉट चॅट, Gmail टोकन आणि वॉल्ट फाइल्स कायमस्वरूपी हटवल्या जातील."
+                  : "Immediately and permanently deletes your profile, family links, Safety Bot chat history, Gmail connection, alert logs, and stored Scan Vault files."}
+            </p>
+          </div>
+          {!deleteOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteConfirmText("");
+                setDeleteError(null);
+                setDeleteOpen(true);
+              }}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-white px-4 text-xs font-extrabold text-red-700 hover:bg-red-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>
+                {language === "hi"
+                  ? "खाता हटाएं"
+                  : language === "mr"
+                    ? "खाते हटवा"
+                    : "Delete Account"}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {deleteOpen && (
+          <form
+            onSubmit={handleDeleteAccount}
+            className="mt-4 space-y-3 border-t border-red-200 pt-4"
+          >
+            {deleteError && (
+              <div className="rounded-xl border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-800">
+                {deleteError}
+              </div>
+            )}
+            <label
+              htmlFor="delete-account-confirm"
+              className="block text-xs font-bold text-red-950"
+            >
+              Type <code className="rounded bg-white px-1.5 py-0.5 font-mono">DELETE</code> to permanently erase your account ({profile?.email}):
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="delete-account-confirm"
+                type="text"
+                required
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                className="h-10 min-w-48 flex-1 rounded-xl border border-red-300 bg-white px-3 font-mono text-xs font-bold text-red-900 focus:border-red-600 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={
+                  deletingAccount ||
+                  deleteConfirmText.trim().toUpperCase() !== "DELETE"
+                }
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-red-700 px-4 text-xs font-extrabold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>
+                  {deletingAccount
+                    ? "Deleting Forever..."
+                    : "Delete My Account Forever"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteOpen(false)}
+                className="h-10 rounded-xl border border-border-warm bg-white px-3.5 text-xs font-bold text-ink-secondary hover:bg-subtle"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         )}
       </section>
     </div>

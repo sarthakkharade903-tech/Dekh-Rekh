@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { SCAN_VAULT_BUCKET } from "@/lib/scanVaultStorage";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export async function PATCH(request: Request) {
@@ -73,6 +75,66 @@ export async function PATCH(request: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Server error" },
+      { status: 500 }
+    );
+  }
+}
+
+async function purgeUserVaultStorage(userId: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { data: objects, error } = await admin.storage
+      .from(SCAN_VAULT_BUCKET)
+      .list(userId, { limit: 1000 });
+
+    if (error || !objects || objects.length === 0) return;
+
+    const paths = objects
+      .map((obj) => obj.name)
+      .filter(Boolean)
+      .map((name) => `${userId}/${name}`);
+
+    if (paths.length > 0) {
+      await admin.storage.from(SCAN_VAULT_BUCKET).remove(paths);
+    }
+  } catch {
+    // Do not block account deletion if Storage bucket was not provisioned yet
+  }
+}
+
+export async function DELETE() {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const admin = createAdminClient();
+
+    // 1. Delete user's private Scan Vault storage objects first
+    await purgeUserVaultStorage(user.id);
+
+    // 2. Delete auth user (ON DELETE CASCADE removes profiles, family_links,
+    //    threat_events, trusted_entities, device_tokens, push_subscriptions,
+    //    safety_bot_messages, gmail_connections, scanned_email_logs)
+    const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
+
+    if (deleteErr) {
+      return NextResponse.json({ error: deleteErr.message }, { status: 500 });
+    }
+
+    // 3. Clear active browser session cookies cleanly
+    await supabase.auth.signOut().catch(() => {});
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to delete account" },
       { status: 500 }
     );
   }

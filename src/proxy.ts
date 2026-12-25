@@ -1,20 +1,24 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/signup"];
+const PUBLIC_PATHS = ["/login", "/signup", "/privacy"];
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // API routes handle strict supabase.auth.getUser() verification themselves;
-  // Service Worker and background Next.js <Link> prefetches must never stall on Auth calls.
+  // Service Worker, TWA assetlinks verification, and prefetches must never stall on Auth calls.
   if (
     pathname.startsWith("/api/") ||
+    pathname.startsWith("/.well-known/") ||
     pathname === "/sw.js" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/offline.html" ||
     pathname === "/logo.png" ||
+    pathname === "/icon-192.png" ||
+    pathname === "/icon-512.png" ||
     pathname === "/badge-72.png" ||
+    pathname === "/favicon.ico" ||
     request.headers.get("next-router-prefetch") === "1" ||
     request.headers.get("purpose") === "prefetch"
   ) {
@@ -115,6 +119,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|webmanifest)$).*)",
+    "/((?!_next/static|_next/image|\\.well-known/|favicon.ico|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js|webmanifest)$).*)",
   ],
 };
