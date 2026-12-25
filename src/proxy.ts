@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const AUTH_ONLY_PATHS = ["/login", "/signup"];
 const PUBLIC_PATHS = ["/login", "/signup", "/privacy"];
 
 export async function proxy(request: NextRequest) {
@@ -33,6 +34,9 @@ export async function proxy(request: NextRequest) {
   }
 
   const isPublic = PUBLIC_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+  const isAuthOnly = AUTH_ONLY_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
   );
 
@@ -107,7 +111,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (hasValidUser && isPublic) {
+  if (hasValidUser && isAuthOnly) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/";
     homeUrl.searchParams.delete("next");
