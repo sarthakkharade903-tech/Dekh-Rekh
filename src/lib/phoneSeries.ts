@@ -3,6 +3,7 @@ export type PhoneSeriesClass =
   | "1600-financial"
   | "140-promo"
   | "1930-helpline"
+  | "1800-tollfree"
   | "10-digit-mobile"
   | "international"
   | "unknown";
@@ -75,7 +76,29 @@ export function analyzePhoneFormatAndSeries(
     };
   }
 
-  if (without91.startsWith("140") || digits.startsWith("140")) {
+  if (
+    without91.startsWith("1800") ||
+    digits.startsWith("1800") ||
+    without91.startsWith("1860") ||
+    digits.startsWith("1860")
+  ) {
+    return {
+      kind: "1800-tollfree",
+      normalizedDisplay: trimmed,
+      digitsOnly: digits,
+      e164Candidate: null,
+      badgeLabel: "Indian 1800 / 1860 Toll-Free",
+      badgeTone: "safe",
+      headline: "Standard Indian Toll-Free / Customer Service Number",
+      guidance:
+        "1800/1860 prefixes are used by registered banks, utilities, and businesses for customer care. Still cross-check the exact number on your bank card or official .co.in/.gov.in site and never share OTP or PIN.",
+    };
+  }
+
+  if (
+    without91.startsWith("140") ||
+    digits.startsWith("140")
+  ) {
     return {
       kind: "140-promo",
       normalizedDisplay: trimmed,

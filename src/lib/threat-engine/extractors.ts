@@ -17,7 +17,7 @@ const REMOTE_APPS = [
 
 const APK_REGEX = /\b[\w.-]{1,64}\.apk\b/gi;
 const PHONE_CANDIDATE_REGEX =
-  /(?:\+(?!91\b)[1-9]\d{0,2}[\s-]?\d{6,12}|(?:\+91[\s-]?)?(?:0[\s-]?)?(?:1800(?:[\s-]?\d{2,4}){1,2}|1600[\s-]?\d{4,7}|140[\s-]?\d{4,7}|[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9}))\b/g;
+  /(?:\+(?!91\b)[1-9]\d{0,2}[\s-]?\d{6,12}|(?:\+91[\s-]?)?(?:0[\s-]?)?(?:18(?:00|60)(?:[\s-]?\d{2,4}){1,2}|1600[\s-]?\d{4,7}|140[\s-]?\d{4,7}|[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9}))\b/g;
 
 export function normalizeUrlCandidate(raw: string): string | null {
   const cleaned = raw.trim().replace(/[.,;:!?)'"\]]+$/, "");
@@ -48,7 +48,12 @@ export function normalizePhoneDigits(phone: string): {
 } {
   const trimmed = phone.trim();
   const digitsOnly = trimmed.replace(/\D/g, "");
-  if (digitsOnly.startsWith("1800") || digitsOnly.startsWith("911800")) {
+  if (
+    digitsOnly.startsWith("1800") ||
+    digitsOnly.startsWith("911800") ||
+    digitsOnly.startsWith("1860") ||
+    digitsOnly.startsWith("911860")
+  ) {
     return {
       raw: trimmed,
       digitsOnly,
