@@ -20,39 +20,78 @@
     }
     .card {
       width: 100%;
-      max-width: 480px;
+      max-width: 500px;
       background: #FFFFFF;
       border: 1px solid #FDE68A;
       border-radius: 24px;
-      padding: 28px 24px;
+      padding: 24px;
       box-shadow: 0 18px 40px -24px rgba(30, 27, 75, 0.3);
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
     }
     .badge {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: #1E1B4B;
       color: #FFFBF5;
-      padding: 8px 14px;
-      border-radius: 14px;
+      padding: 7px 12px;
+      border-radius: 12px;
       font-weight: 800;
-      font-size: 14px;
-      margin-bottom: 16px;
+      font-size: 13px;
     }
-    .badge img { width: 22px; height: 22px; border-radius: 6px; }
-    h1 { font-size: 22px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
-    p { font-size: 14px; line-height: 1.55; color: #475569; margin-bottom: 16px; }
+    .badge img { width: 20px; height: 20px; border-radius: 6px; }
+    .lang-group {
+      display: inline-flex;
+      gap: 4px;
+      background: #F1F5F9;
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: #D97706;
+      color: #FFFFFF;
+    }
+    h1 { font-size: 21px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
+    p { font-size: 14px; line-height: 1.55; color: #475569; margin-bottom: 14px; }
     .tips {
       background: #FFF7ED;
       border: 1px solid #FDBA74;
       border-radius: 16px;
       padding: 14px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       font-size: 13px;
-      line-height: 1.5;
+      line-height: 1.55;
       color: #7C2D12;
     }
     .tips strong { display: block; margin-bottom: 6px; color: #9A3412; }
+    .checklist {
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #7F1D1D;
+    }
+    .checklist strong { display: block; margin-bottom: 4px; }
     .actions { display: flex; flex-direction: column; gap: 10px; }
     .btn {
       display: flex;
@@ -65,6 +104,8 @@
       text-decoration: none;
       cursor: pointer;
       border: none;
+      padding: 0 14px;
+      text-align: center;
     }
     .btn-sos { background: #B91C1C; color: #FFFFFF; }
     .btn-retry { background: #1E1B4B; color: #FFFFFF; }
@@ -75,51 +116,142 @@
       font-size: 13px;
       font-weight: 700;
     }
-    .lang-note {
-      margin-top: 14px;
-      font-size: 12px;
-      color: #64748B;
-      text-align: center;
-      line-height: 1.45;
-    }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="badge">
-      <img src="/logo.png" alt="Dekh-Rekh" />
-      <span>Dekh-Rekh Offline Shield</span>
+    <div class="topbar">
+      <div class="badge">
+        <img src="/logo.png" alt="Dekh-Rekh" />
+        <span id="badgeText">Dekh-Rekh Offline Shield</span>
+      </div>
+      <div class="lang-group" role="group" aria-label="Language switcher">
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-lang="hi">हिं</button>
+        <button type="button" class="lang-btn" data-lang="mr">मराठी</button>
+      </div>
     </div>
 
-    <h1>No Internet Connection Right Now</h1>
-    <p>
-      AI scam scanning needs an active connection, but your emergency safety
-      rules and helpline remain available offline.
+    <h1 id="titleText">No Internet Connection Right Now</h1>
+    <p id="descText">
+      AI scam scanning needs an active connection, but your emergency safety rules and 1930 Cyber Helpline work offline.
     </p>
 
     <div class="tips">
-      <strong>Quick Safety Reminders While Offline:</strong>
-      1. NEVER share OTP, UPI PIN, or banking passwords on phone or WhatsApp.<br />
-      2. Scanning a UPI QR code ALWAYS sends money OUT—never to receive refunds.<br />
-      3. Never install AnyDesk, TeamViewer, or random <code>.apk</code> files.
+      <strong id="tipsHeading">Quick Safety Reminders While Offline:</strong>
+      <div id="tipsBody">
+        1. NEVER share OTP, UPI PIN, or banking passwords on phone or WhatsApp.<br />
+        2. Scanning a UPI QR code ALWAYS sends money OUT—never to receive refunds.<br />
+        3. Never install AnyDesk, TeamViewer, or random <code>.apk</code> files.
+      </div>
+    </div>
+
+    <div class="checklist">
+      <strong id="reportHeading">If Money Was Already Sent — Keep Ready Before Calling 1930:</strong>
+      <div id="reportBody">
+        • Transaction UTR / Reference ID &amp; exact amount<br />
+        • Fraudster phone number, UPI ID, or screenshot<br />
+        • Call <strong>1930</strong> immediately (golden hour) to freeze mule accounts
+      </div>
     </div>
 
     <div class="actions">
-      <a class="btn btn-sos" href="tel:1930">
+      <a class="btn btn-sos" id="callBtn" href="tel:1930">
         Call 1930 — National Cyber Helpline
       </a>
-      <button class="btn btn-retry" type="button" onclick="window.location.reload()">
+      <button class="btn btn-retry" id="retryBtn" type="button" onclick="window.location.reload()">
         Retry Connection
       </button>
-      <a class="btn btn-web" href="https://cybercrime.gov.in" target="_blank" rel="noopener">
+      <a class="btn btn-web" id="portalBtn" href="https://cybercrime.gov.in" target="_blank" rel="noopener">
         National Cyber Crime Portal (cybercrime.gov.in)
       </a>
     </div>
-
-    <p class="lang-note">
-      इंटरनेट बंद होने पर भी मदद के लिए <strong>1930</strong> पर कॉल करें •
-      इंटरनेट नसल्यास तातडीच्या मदतीसाठी <strong>१९३०</strong> वर कॉल करा.
-    </p>
   </main>
+
+  <script>
+    (function () {
+      var COPY = {
+        en: {
+          badge: "Dekh-Rekh Offline Shield",
+          title: "No Internet Connection Right Now",
+          desc: "AI scam scanning needs an active connection, but your emergency safety rules and 1930 Cyber Helpline work offline.",
+          tipsHeading: "Quick Safety Reminders While Offline:",
+          tipsHtml:
+            "1. NEVER share OTP, UPI PIN, or banking passwords on phone or WhatsApp.<br />" +
+            "2. Scanning a UPI QR code ALWAYS sends money OUT—never to receive refunds.<br />" +
+            "3. Never install AnyDesk, TeamViewer, or random <code>.apk</code> files.",
+          reportHeading: "If Money Was Already Sent — Keep Ready Before Calling 1930:",
+          reportHtml:
+            "• Transaction UTR / Reference ID &amp; exact amount<br />" +
+            "• Fraudster phone number, UPI ID, or screenshot<br />" +
+            "• Call <strong>1930</strong> immediately (golden hour) to freeze mule accounts",
+          call: "Call 1930 — National Cyber Helpline",
+          retry: "Retry Connection",
+          portal: "National Cyber Crime Portal (cybercrime.gov.in)"
+        },
+        hi: {
+          badge: "Dekh-Rekh ऑफ़लाइन सुरक्षा",
+          title: "अभी इंटरनेट कनेक्शन नहीं है",
+          desc: "AI स्कैम जांच के लिए इंटरनेट ज़रूरी है, लेकिन आपकी सुरक्षा गाइड और 1930 साइबर हेल्पलाइन ऑफ़लाइन भी काम करती है।",
+          tipsHeading: "ऑफ़लाइन रहते हुए ज़रूरी सुरक्षा नियम:",
+          tipsHtml:
+            "1. फोन या WhatsApp पर कभी भी OTP, UPI PIN या पासवर्ड न बताएं।<br />" +
+            "2. UPI QR स्कैन करने से पैसे हमेशा कटते हैं — रिफंड पाने के लिए कभी PIN नहीं डालते।<br />" +
+            "3. AnyDesk, TeamViewer या अनजान <code>.apk</code> फ़ाइल कभी इंस्टॉल न करें।",
+          reportHeading: "पैसे कट गए हों तो 1930 पर कॉल करने से पहले यह तैयार रखें:",
+          reportHtml:
+            "• ट्रांज़ैक्शन UTR / रेफरेंस नंबर व कटी हुई राशि<br />" +
+            "• ठग का मोबाइल नंबर, UPI आईडी या स्क्रीनशॉट<br />" +
+            "• पैसे रोकने के लिए तुरंत <strong>1930</strong> डायल करें (गोल्डन आवर)",
+          call: "1930 पर कॉल करें — राष्ट्रीय साइबर हेल्पलाइन",
+          retry: "इंटरनेट दोबारा जांचें",
+          portal: "राष्ट्रीय साइबर क्राइम पोर्टल (cybercrime.gov.in)"
+        },
+        mr: {
+          badge: "Dekh-Rekh ऑफलाइन सुरक्षा",
+          title: "सध्या इंटरनेट कनेक्शन उपलब्ध नाही",
+          desc: "AI तपासणीसाठी इंटरनेट आवश्यक आहे, पण तुमचे सुरक्षा नियम आणि १९३० सायबर हेल्पलाइन ऑफलाइनही उपलब्ध आहे.",
+          tipsHeading: "ऑफलाइन असताना महत्त्वाचे सुरक्षा नियम:",
+          tipsHtml:
+            "1. फोन किंवा WhatsApp वर कधीही OTP, UPI PIN किंवा पासवर्ड शेअर करू नका.<br />" +
+            "2. UPI QR स्कॅन केल्यास पैसे नेहमी खात्यातून जातात — पैसे मिळवण्यासाठी PIN नसतो.<br />" +
+            "3. AnyDesk, TeamViewer किंवा अनोळखी <code>.apk</code> फाइल इन्स्टॉल करू नका.",
+          reportHeading: "पैसे गेले असल्यास १९३० वर कॉल करण्यापूर्वी ही माहिती तयार ठेवा:",
+          reportHtml:
+            "• व्यवहाराचा UTR / रेफरन्स नंबर व नेमकी रक्कम<br />" +
+            "• फसवणूक करणाऱ्याचा फोन नंबर, UPI आयडी किंवा स्क्रीनशॉट<br />" +
+            "• पैसे थांबवण्यासाठी ताबडतोब <strong>१९३०</strong> वर कॉल करा",
+          call: "१९३० वर कॉल करा — राष्ट्रीय सायबर हेल्पलाइन",
+          retry: "पुन्हा कनेक्शन तपासा",
+          portal: "राष्ट्रीय सायबर क्राइम पोर्टल (cybercrime.gov.in)"
+        }
+      };
+
+      var buttons = document.querySelectorAll(".lang-btn");
+      function applyLang(lang) {
+        var c = COPY[lang] || COPY.en;
+        document.documentElement.lang = lang;
+        document.getElementById("badgeText").textContent = c.badge;
+        document.getElementById("titleText").textContent = c.title;
+        document.getElementById("descText").textContent = c.desc;
+        document.getElementById("tipsHeading").textContent = c.tipsHeading;
+        document.getElementById("tipsBody").innerHTML = c.tipsHtml;
+        document.getElementById("reportHeading").textContent = c.reportHeading;
+        document.getElementById("reportBody").innerHTML = c.reportHtml;
+        document.getElementById("callBtn").textContent = c.call;
+        document.getElementById("retryBtn").textContent = c.retry;
+        document.getElementById("portalBtn").textContent = c.portal;
+        buttons.forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-lang") === lang);
+        });
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          applyLang(btn.getAttribute("data-lang"));
+        });
+      });
+    })();
+  </script>
 </body>
 </html>

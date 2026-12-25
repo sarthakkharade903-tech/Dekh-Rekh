@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Headset,
   Lock,
   Phone,
@@ -22,6 +24,30 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import { VaultMediaList } from "@/components/VaultMediaList";
 import { formatRelativeTime, pickText, UI_COPY } from "@/data/translations";
 
+const DRAWER_EXTRA_LABELS = {
+  vaultMedia: {
+    en: "Stored Vault Media",
+    hi: "वॉल्ट में सुरक्षित फ़ाइलें",
+    mr: "वॉल्टमध्ये जतन केलेल्या फाइल्स",
+  },
+  copy1930Btn: {
+    en: "Copy 1930 Complaint Brief",
+    hi: "1930 शिकायत सारांश कॉपी करें",
+    mr: "१९३० तक्रार तपशील कॉपी करा",
+  },
+  copied1930Btn: {
+    en: "Copied 1930 Brief",
+    hi: "1930 सारांश कॉपी हो गया",
+    mr: "१९३० तपशील कॉपी झाला",
+  },
+  callPrefix: { en: "Call", hi: "कॉल करें:", mr: "कॉल करा:" },
+  deleteAria: {
+    en: "Delete item and stored files permanently",
+    hi: "अलर्ट और सहेजी गई फ़ाइलें स्थायी रूप से हटाएं",
+    mr: "अलर्ट आणि जतन केलेल्या फाइल्स कायमस्वरूपी हटवा",
+  },
+} as const;
+
 export function ThreatInspectionDrawer() {
   const {
     threats,
@@ -38,9 +64,56 @@ export function ThreatInspectionDrawer() {
 
   const [familyNote, setFamilyNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copied1930, setCopied1930] = useState(false);
 
   const threat = threats.find((t) => t.id === selectedThreatId);
   if (!threat) return null;
+
+  const handleCopy1930Brief = async () => {
+    const istTime = new Date(threat.createdAt).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    const ind = threat.indicators;
+    const indicatorLines = [
+      ind.senderLabel ? `Sender: ${ind.senderLabel}` : "",
+      ind.phoneNumber ? `Caller / Phone: ${ind.phoneNumber}` : "",
+      ind.upiAddress ? `UPI ID: ${ind.upiAddress}` : "",
+      ind.upiPayeeName ? `UPI Payee: ${ind.upiPayeeName}` : "",
+      ind.upiAmount ? `Amount Requested: ${ind.upiAmount}` : "",
+      ind.urls && ind.urls.length > 0 ? `URLs: ${ind.urls.join(", ")}` : "",
+      ind.attachmentName ? `Attachment: ${ind.attachmentName}` : "",
+    ].filter(Boolean);
+
+    const brief = [
+      "=== 1930 CYBERCRIME / NCRP INCIDENT BRIEF ===",
+      `Time (IST): ${istTime} IST`,
+      `Channel: ${threat.source.toUpperCase()}`,
+      `Category: ${pickText(threat.scamCategory, "en")}`,
+      `Risk Score: ${threat.riskScore}/100 (${threat.riskLevel.toUpperCase()})`,
+      `Affected Member: ${threat.memberName}`,
+      "",
+      "--- Suspected Indicators ---",
+      indicatorLines.length > 0 ? indicatorLines.join("\n") : "None extracted",
+      "",
+      "--- Redacted Message / Evidence ---",
+      threat.flaggedSnippet,
+      "",
+      "--- Detected Fraud Signals ---",
+      ...threat.ruleSignals.map((s) => `• ${pickText(s, "en")}`),
+      "",
+      "Action: Dial 1930 immediately or file at https://cybercrime.gov.in (Chakshu: https://sancharsaathi.gov.in/sfc/)",
+    ].join("\n");
+
+    try {
+      await navigator.clipboard.writeText(brief);
+      setCopied1930(true);
+      setTimeout(() => setCopied1930(false), 2500);
+    } catch {
+      // Clipboard unavailable in restricted browser context
+    }
+  };
 
   const ownerMember = members.find((m) => m.id === threat.memberId);
   const memberPhone =
@@ -219,7 +292,8 @@ export function ThreatInspectionDrawer() {
             {threat.attachments && threat.attachments.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
-                  Stored Vault Media ({threat.attachments.length})
+                  {pickText(DRAWER_EXTRA_LABELS.vaultMedia, language)} (
+                  {threat.attachments.length})
                 </div>
                 <VaultMediaList attachments={threat.attachments} />
               </div>
@@ -244,9 +318,27 @@ export function ThreatInspectionDrawer() {
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
-              {pickText(UI_COPY.drawerIndicatorsHeading, language)}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink-secondary">
+                {pickText(UI_COPY.drawerIndicatorsHeading, language)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => void handleCopy1930Brief()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-800 hover:bg-red-100"
+              >
+                {copied1930 ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {copied1930
+                    ? pickText(DRAWER_EXTRA_LABELS.copied1930Btn, language)
+                    : pickText(DRAWER_EXTRA_LABELS.copy1930Btn, language)}
+                </span>
+              </button>
+            </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {threat.indicators.senderLabel && (
                 <div className="rounded-xl border border-border-warm bg-canvas p-3">
@@ -369,7 +461,10 @@ export function ThreatInspectionDrawer() {
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
               >
                 <Phone className="h-4 w-4" />
-                <span>Call {ownerMember?.name}</span>
+                <span>
+                  {pickText(DRAWER_EXTRA_LABELS.callPrefix, language)}{" "}
+                  {ownerMember?.name}
+                </span>
               </a>
             )}
             <button
@@ -422,8 +517,8 @@ export function ThreatInspectionDrawer() {
                 await deleteThreat(threat.id);
                 setBusy(false);
               }}
-              aria-label="Delete item and stored files permanently"
-              title="Delete item and stored files permanently"
+              aria-label={pickText(DRAWER_EXTRA_LABELS.deleteAria, language)}
+              title={pickText(DRAWER_EXTRA_LABELS.deleteAria, language)}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
             >
               <Trash2 className="h-4 w-4" />
