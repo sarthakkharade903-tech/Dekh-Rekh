@@ -189,15 +189,15 @@ export function runDeterministicRules(params: {
     });
   }
 
-  // 4. Utility / Electricity Disconnection Threat
+  // 4. Utility / Electricity Disconnection Threat (EN + Hinglish + Devanagari)
   const hasUtilityWord =
-    /\b(electricity|power supply|bijli|msedcl|mseb|bescom|tata power|bses|tneb|meter|gas connection)\b/i.test(
+    /\b(electricity|power supply|bijli|vij|msedcl|mseb|mahavitaran|bescom|tata power|bses|tneb|meter|gas connection)\b/i.test(
       lower
-    );
+    ) || /(?:बिजली|वीज|महावितरण)/.test(combined);
   const hasCutThreat =
-    /\b(disconnect|disconnected|disconnection|cut|suspend|tonight|9:30|9\.30|10:30|officer)\b/i.test(
+    /\b(disconnect|disconnected|disconnection|cut|kategi|kat\s*jayegi|band\s*ho\s*jayegi|band\s*kela|suspend|tonight|9:30|9\.30|10:30|officer)\b/i.test(
       lower
-    );
+    ) || /(?:बंद|काट|तोड)/.test(combined);
   if (hasUtilityWord && hasCutThreat) {
     hits.push({
       id: "utility-disconnection",
@@ -216,15 +216,15 @@ export function runDeterministicRules(params: {
     });
   }
 
-  // 5. KYC / PAN / Account Freeze Urgency
+  // 5. KYC / PAN / Account Freeze Urgency (EN + Hinglish + Devanagari)
   const hasBankKyc =
-    /\b(kyc|pan card|pan update|aadhaar|bank account|netbanking|yono|fastag)\b/i.test(
+    /\b(e[\s-]?kyc|kyc|pan card|pan update|aadhaar|bank account|khata|khate|netbanking|yono|fastag)\b/i.test(
       lower
-    );
+    ) || /(?:केवाईसी|खाता|खाते|पॅन|आधार)/.test(combined);
   const hasUrgencyFreeze =
-    /\b(expired|expire today|blocked|suspend|suspended|freeze|frozen|deactivate|within 24|immediately|urgent|today only)\b/i.test(
+    /\b(expired|expire today|blocked|block|band|suspend|suspended|freeze|frozen|deactivate|within 24|immediately|urgent|today only|turant|aaj hi)\b/i.test(
       lower
-    );
+    ) || /(?:बंद|अवरुद्ध|लगेच|तात्काळ|तुरंत)/.test(combined);
   if (hasBankKyc && hasUrgencyFreeze) {
     hits.push({
       id: "kyc-freeze-urgency",
@@ -245,12 +245,14 @@ export function runDeterministicRules(params: {
   // 6. Asks for OTP / UPI PIN / CVV / Secrecy (ignore standard "never share OTP" bank disclaimers)
   const lowerWithoutSafeOtpDisclaimer = stripSafeOtpDisclaimers(lower);
   const asksSensitiveCredential =
-    /\b(share|send|tell|enter|forward|confirm)\b.{0,28}\b(otp|upi pin|mpin|cvv|atm pin|passcode)\b/i.test(
+    /\b(share|send|tell|enter|forward|confirm|batao|bhejo|pathva|sanga|de\s*do)\b.{0,28}\b(otp|upi pin|mpin|pin|cvv|atm pin|passcode)\b/i.test(
       lowerWithoutSafeOtpDisclaimer
     ) ||
-    /\b(otp|upi pin|mpin|cvv)\b.{0,25}\b(share|send|tell|verify)\b/i.test(
+    /\b(otp|upi pin|mpin|pin|cvv)\b.{0,25}\b(share|send|tell|verify|batao|bhejo|pathva|sanga)\b/i.test(
       lowerWithoutSafeOtpDisclaimer
-    );
+    ) ||
+    (/(?:ओटीपी|पिन)/.test(combined) &&
+      /(?:बताओ|भेजो|पाठवा|सांगा|साझा)/.test(combined));
   if (asksSensitiveCredential) {
     hits.push({
       id: "credential-harvest",
@@ -363,6 +365,29 @@ export function runDeterministicRules(params: {
             en: `Lookalike brand domain (${host}) is not an official portal`,
             hi: `मिलता-जुलता डोमेन (${host}) आधिकारिक वेबसाइट नहीं है`,
             mr: `बनावट डोमेन (${host}) अधिकृत वेबसाइट नाही`,
+          },
+        });
+      }
+
+      const hasRiskyTld = /\.(xyz|top|click|loan|shop)$/i.test(host);
+      const hasIndianBrandRef =
+        /\b(sbi|hdfc|icici|axis|rbi|msedcl|epfo|paytm|phonepe|parivahan|indiapost)\b/i.test(
+          `${host} ${lower}`
+        );
+      if (hasRiskyTld && hasIndianBrandRef) {
+        hits.push({
+          id: `risky-tld-brand-${host}`,
+          points: 44,
+          floor: 74,
+          category: {
+            en: "Suspicious TLD Brand Spoof",
+            hi: "नकली डोमेन एक्सटेंशन ब्रांड स्कैम",
+            mr: "बनावट डोमेन एक्सटेंशन फसवणूक",
+          },
+          signal: {
+            en: `High-risk domain (${host}) impersonates an Indian bank or utility — official portals use .co.in, .com, or .gov.in`,
+            hi: `संदिग्ध डोमेन (${host}) भारतीय बैंक या सरकारी विभाग की नकल कर रहा है`,
+            mr: `संशयास्पद डोमेन (${host}) भारतीय बँक किंवा सरकारी सेवेची नक्कल करत आहे`,
           },
         });
       }
@@ -613,6 +638,95 @@ export function runDeterministicRules(params: {
         en: `Support/refund prompt uses an unverified personal/VoIP number (${unverifiedNumbers[0]}). ${safeSwapTextEn}`,
         hi: `कस्टमर-केयर/रिफंड के लिए अनजान निजी नंबर (${unverifiedNumbers[0]}) दिया गया है। ${safeSwapTextHi}`,
         mr: `कस्टमर-केअर/रिफंडसाठी अनोळखी खाजगी नंबर (${unverifiedNumbers[0]}) दिला आहे. ${safeSwapTextMr}`,
+      },
+    });
+  }
+
+  // 15. e-Challan / Parivahan Traffic Fine Trap
+  const hasChallanTrigger =
+    /\b(e[\s-]?challan|parivahan|vahan|traffic\s*fine|challan\s*(pending|unpaid|notice|pay))\b/i.test(
+      lower
+    ) || /(?:ई[\s-]?चालान|ट्रॅफिक दंड|वाहतूक दंड|चालान)/.test(combined);
+  if (
+    hasChallanTrigger &&
+    (entities.urls.length > 0 ||
+      entities.apkNames.length > 0 ||
+      /\b(pay|settle|download|view|court|link|apk|rs\.?|₹)\b/i.test(lower))
+  ) {
+    hits.push({
+      id: "echallan-traffic-scam",
+      points: 46,
+      floor: 74,
+      category: {
+        en: "Fake e-Challan / Parivahan Scam",
+        hi: "नकली ई-चालान / परिवहन स्कैम",
+        mr: "बनावट ई-चालान / परिवहन फसवणूक",
+      },
+      signal: {
+        en: "Fake traffic e-Challan notice with external link or file — check challans only on echallan.parivahan.gov.in",
+        hi: "नकली ट्रैफ़िक ई-चालान लिंक या फ़ाइल मिली — केवल आधिकारिक echallan.parivahan.gov.in पर जांचें",
+        mr: "बनावट वाहतूक ई-चालान लिंक किंवा फाइल आढळली — फक्त अधिकृत echallan.parivahan.gov.in वर तपासा",
+      },
+    });
+  }
+
+  // 16. Wedding Invitation / APK Disguise Trap
+  const hasWeddingInviteTrigger =
+    /\b(wedding\s*(card|invitation|invite)|marriage\s*(card|invitation)|shadi\s*(card|nimantran)|lagna\s*patrika)\b/i.test(
+      lower
+    ) || /(?:शादी कार्ड|निमंत्रण|लग्नपत्रिका)/.test(combined);
+  if (
+    hasWeddingInviteTrigger &&
+    (entities.apkNames.length > 0 ||
+      entities.urls.length > 0 ||
+      /\b(download|install|open|apk|file|app)\b/i.test(lower))
+  ) {
+    hits.push({
+      id: "wedding-apk-disguise",
+      points: 54,
+      floor: 78,
+      category: {
+        en: "Wedding Invitation Malware Trap",
+        hi: "शादी निमंत्रण APK मैलवेयर जाल",
+        mr: "लग्नपत्रिका APK मालवेअर सापळा",
+      },
+      signal: {
+        en: "Disguises an app installer (.apk) or suspicious link as a digital wedding card — real invites never require installing apps",
+        hi: "शादी के निमंत्रण के नाम पर APK ऐप या संदिग्ध लिंक भेजा गया है — असली कार्ड के लिए ऐप इंस्टॉल नहीं करना पड़ता",
+        mr: "लग्नपत्रिकेच्या नावाखाली धोकादायक APK अ‍ॅप किंवा लिंक पाठवली आहे — खऱ्या पत्रिकेसाठी अ‍ॅप इन्स्टॉल करावे लागत नाही",
+      },
+    });
+  }
+
+  // 17. Courier / India Post / FedEx Undelivered Parcel Scam
+  const hasCourierBrand =
+    /\b(india\s*post|speed\s*post|fedex|bluedart|delhivery|dhl|parcel|shipment|consignment)\b/i.test(
+      lower
+    );
+  const hasRedeliveryTrap =
+    /\b(incomplete\s*address|address\s*update|customs\s*duty|redelivery|re-?delivery|undelivered|delivery\s*failed|warehouse|clearance\s*fee|track\s*now)\b/i.test(
+      lower
+    );
+  if (
+    hasCourierBrand &&
+    hasRedeliveryTrap &&
+    (entities.urls.length > 0 ||
+      entities.phoneNumbers.length > 0 ||
+      /\b(fee|duty|pay|update|click|rs\.?|₹)\b/i.test(lower))
+  ) {
+    hits.push({
+      id: "courier-redelivery-scam",
+      points: 44,
+      floor: 72,
+      category: {
+        en: "Fake Courier / Undelivered Parcel Scam",
+        hi: "नकली कूरियर / पार्सल डिलीवरी स्कैम",
+        mr: "बनावट कुरिअर / पार्सल डिलिव्हरी फसवणूक",
+      },
+      signal: {
+        en: "Claims an undelivered India Post/courier parcel needs address update or customs/redelivery fee via an unverified link",
+        hi: "अटके पार्सल या पता अपडेट करने के बहाने शुल्क व संदिग्ध लिंक पर क्लिक करने को कहा जा रहा है",
+        mr: "अडकलेले पार्सल किंवा पत्ता अपडेट करण्याच्या नावाखाली शुल्क व बनावट लिंक पाठवली आहे",
       },
     });
   }
