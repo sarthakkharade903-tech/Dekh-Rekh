@@ -87,10 +87,51 @@ const FEAR_OR_SCAM_KEYWORDS = [
   "whatsapp video",
   "verification account",
   "safe custody",
+  // Hinglish / Romanized Marathi scam triggers
+  "bijli kategi",
+  "bijli bill",
+  "vij bill",
+  "khata band",
+  "khate band",
+  "otp pathva",
+  "otp batao",
+  "otp bhejo",
+  "pin batao",
+  "pin pathva",
+  "paise jeete",
+  "paisa jeeta",
+  "challan",
+  "echallan",
+  "parivahan",
+  "wedding card",
+  "marriage invitation",
+  "shadi card",
+  "lagna patrika",
+  "redelivery",
+  "customs duty",
+  "incomplete address",
+  // Devanagari Hindi & Marathi scam triggers
+  "केवाईसी",
+  "बिजली",
+  "वीज",
+  "खाता बंद",
+  "खाते बंद",
+  "लॉटरी",
+  "अटक",
+  "गिरफ्तार",
+  "डिजिटल अरेस्ट",
+  "ओटीपी",
+  "पिन",
+  "चालान",
+  "इनाम",
+  "बक्षीस",
+  "रिफंड",
+  "नोकरी",
+  "शेअर",
 ];
 
 const BENIGN_OTP_PATTERN =
-  /\b(otp|one time password)\b.*\b(do not share|never share|valid for)\b/i;
+  /(?:\b(otp|one time password)\b.*\b(do not share|never share|valid for)\b|\b(?:credited to a\/c|debited from a\/c|avl bal|available balance|spent on card)\b)/i;
 
 /**
  * Privacy-first Stage 1 gate: drops ordinary personal chats and clean
@@ -160,7 +201,7 @@ export function evaluateLocalPreFilter(params: {
       return {
         skipAi: true,
         reason:
-          "Clean informational OTP alert with no links, no callback numbers, and no pressure triggers",
+          "Clean informational bank OTP or transaction alert with no links, no callback numbers, and no pressure triggers",
       };
     }
 
