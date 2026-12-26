@@ -8,7 +8,9 @@
       "namespace": "android_app",
       "package_name": "app.dekhrekh.shield",
       "sha256_cert_fingerprints": [
-        "87:A8:1C:1D:A7:38:59:6B:53:DC:3F:41:02:0E:3B:79:D0:40:71:EA:1D:45:4F:CC:7C:63:7A:B8:1A:C6:AB:08"
+        "87:A8:1C:1D:A7:38:59:6B:53:DC:3F:41:02:0E:3B:79:D0:40:71:EA:1D:45:4F:CC:7C:63:7A:B8:1A:C6:AB:08",
+        "D7:9B:EA:A6:AC:A9:0F:C5:97:A9:14:30:AA:38:72:A0:46:E5:FC:AC:17:DE:16:C3:3D:40:4C:38:8E:C8:18:59",
+        "FC:E7:73:E9:6D:2E:9B:1D:EB:4C:D1:D3:CB:4B:60:2C:94:9F:C5:65:E5:5C:F9:41:EE:81:72:A7:C0:A0:0B:B5"
       ]
     }
   }

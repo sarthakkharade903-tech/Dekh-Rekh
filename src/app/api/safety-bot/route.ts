@@ -106,26 +106,26 @@ function detectRequestedLanguage(text: string, fallbackLang: Language): Language
 const botResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
+    transcript: {
+      type: Type.STRING,
+      description:
+        "ONLY the user's words from the audio clip (verbatim transcription in natural Devanagari for Hindi/Marathi or English). Do NOT answer here.",
+    },
     responseLanguage: {
       type: Type.STRING,
       enum: ["en", "hi", "mr"],
       description:
         "Language used for reply, spokenSummary, and followUpQuestions. Match the requested UI language UNLESS the user asks to talk/reply in English, Hindi, or Marathi OR clearly addresses you in Hindi/Marathi.",
     },
-    transcript: {
-      type: Type.STRING,
-      description:
-        "If an audio recording was attached, exact transcription in clean natural script matching what was spoken: use Devanagari script (हिंदी/मराठी) whenever the user spoke Hindi or Marathi (keeping short brand/tech terms like WhatsApp, OTP, UPI PIN, PDF intact), or English when spoken in English. Never write spoken Hindi/Marathi in Roman/Latin Hinglish letters.",
-    },
     reply: {
       type: Type.STRING,
       description:
-        "Calm, concise 2-4 sentence answer in responseLanguage referencing timeline dates/scores only when helpful.",
+        "Genuine 2-4 sentence cyber-safety guidance directly answering the user's question in responseLanguage. NEVER repeat, echo, or paraphrase what the user just said as the answer.",
     },
     spokenSummary: {
       type: Type.STRING,
       description:
-        "Ultra-concise 1-2 short warm sentences (<= 180 characters) strictly in responseLanguage with ZERO URLs or markdown, written for natural speech.",
+        "Ultra-concise 1-2 short warm advice sentences (<= 180 characters) strictly in responseLanguage with ZERO URLs or markdown, written for natural speech.",
     },
     followUpQuestions: {
       type: Type.ARRAY,
@@ -147,6 +147,30 @@ const botResponseSchema: Schema = {
     "emergencyDetected",
   ],
 };
+
+function isEchoReply(transcript: string, reply: string): boolean {
+  const cleanT = transcript.trim().toLowerCase();
+  const cleanR = reply.trim().toLowerCase();
+  if (!cleanT || !cleanR || cleanT.length < 15) return false;
+  if (cleanR === cleanT || cleanT.includes(cleanR)) return true;
+
+  const tokenize = (s: string) =>
+    s
+      .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 2);
+
+  const tWords = new Set(tokenize(cleanT));
+  const rWords = tokenize(cleanR);
+  if (rWords.length < 4 || tWords.size < 4) return false;
+
+  let overlap = 0;
+  for (const w of rWords) {
+    if (tWords.has(w)) overlap += 1;
+  }
+  const containment = overlap / rWords.length;
+  return containment >= 0.65 && cleanR.length <= cleanT.length * 1.45;
+}
 
 function buildTimelineStarterQuestions(
   timeline: Array<{
@@ -397,6 +421,20 @@ function buildContextAwareFallbackReply(params: {
     return `Important UPI rule: Scanning any payment QR and entering your UPI PIN ALWAYS sends money OUT of your bank account — nobody needs you to scan a QR to receive refunds or prizes.${threatTitle ? ` This check ("${threatTitle}") flagged risk indicators in that payload.` : ""}${snippetLine} Verify with family or wait before opening any payment app.`;
   }
 
+  if (
+    /\b(flipkart|amazon|meesho|myntra|delhivery|bluedart|india post|fedex|delivery|parcel|package|order)\b/i.test(
+      qLower
+    )
+  ) {
+    if (lang === "hi") {
+      return "डिलीवरी ईमेल या SMS में अचानक तारीख बदलने पर कभी ईमेल के लिंक पर क्लिक न करें। सीधे अपने Flipkart/Amazon ऐप के 'My Orders' में जाकर असली डिलीवरी स्थिति देखें—और बिना पार्सल हाथ में लिए कोई रद्दीकरण OTP या अतिरिक्त शुल्क कभी न दें।";
+    }
+    if (lang === "mr") {
+      return "डिलिव्हरीची तारीख अचानक बदलल्याचा ईमेल किंवा मेसेज आल्यास त्यातील लिंकवर क्लिक करू नका. थेट अधिकृत Flipkart किंवा Amazon अ‍ॅपमधील 'My Orders' विभागात खरी स्थिती तपासा आणि पार्सल हातात येण्यापूर्वी कोणताही OTP किंवा वेगळे पैसे देऊ नका.";
+    }
+    return "Do not tap any links or phone numbers inside that unexpected delivery email. Open the official Flipkart or shopping app directly under 'My Orders' to verify the real delivery date, and never share an OTP or pay any redelivery fee before inspecting your parcel.";
+  }
+
   if (threatTitle || matchedItem) {
     const label = threatTitle || matchedItem?.title || "this scan";
     const info = matchedItem?.aiSummary || threatSnippet || "";
@@ -630,7 +668,9 @@ export async function POST(request: Request) {
         recentChatSummary ? `\nRECENT CHAT:\n${recentChatSummary}` : "",
         question
           ? `\nUSER MESSAGE: ${question}`
-          : "\nUSER VOICE CLIP: Transcribe accurately in `transcript` (preserving the language they requested or spoke), detect desired `responseLanguage` (en/hi/mr), and answer specifically using the document/scan details above.",
+          : threatTitle
+            ? `\nUSER VOICE CLIP: First transcribe the user's speech verbatim into \`transcript\`. Then in \`reply\`, directly answer their question about "${threatTitle}" with clear safety advice (never repeat or paraphrase what the user just asked inside \`reply\`).`
+            : "\nUSER VOICE CLIP: First transcribe the user's speech verbatim into `transcript`. Then in `reply`, act as a cyber-safety advisor and directly answer their question with practical verification advice (for example, delivery/email mismatches, scam warning signs, and what to check in official apps). NEVER copy, repeat, or paraphrase the user's own question inside `reply`.",
       ]
         .filter(Boolean)
         .join("\n");
@@ -649,10 +689,12 @@ export async function POST(request: Request) {
       }
 
       const ai = new GoogleGenAI({ apiKey });
-      const orderedModels = [
-        lastHealthyBotModel,
-        ...MODEL_CANDIDATES.filter((m) => m !== lastHealthyBotModel),
-      ];
+      const orderedModels = voiceAttachment
+        ? (["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const)
+        : [
+            lastHealthyBotModel,
+            ...MODEL_CANDIDATES.filter((m) => m !== lastHealthyBotModel),
+          ];
 
       for (const modelName of orderedModels) {
         if (request.signal.aborted) break;
@@ -662,8 +704,8 @@ export async function POST(request: Request) {
             contents: [{ role: "user", parts }],
             config: {
               systemInstruction,
-              temperature: 0.2,
-              maxOutputTokens: 420,
+              temperature: 0.25,
+              maxOutputTokens: 700,
               responseMimeType: "application/json",
               responseSchema: botResponseSchema,
               abortSignal: AbortSignal.any([
@@ -696,9 +738,86 @@ export async function POST(request: Request) {
               } else {
                 resolvedLang = scriptOrAskLang;
               }
-              reply = parsed.reply.trim();
+
+              let candidateReply = parsed.reply.trim();
+              let candidateSpoken = parsed.spokenSummary?.trim() || candidateReply;
+
+              // Anti-echo guard: if the model mirrored/paraphrased the spoken question inside `reply`,
+              // immediately run a fast text-only recovery pass (or smart domain fallback)
+              if (isEchoReply(transcript, candidateReply)) {
+                let recovered = false;
+                try {
+                  const recoveryResp = await ai.models.generateContent({
+                    model: "gemini-3.5-flash",
+                    contents: [
+                      {
+                        role: "user",
+                        parts: [
+                          {
+                            text: `${activeFocusLine}\n\nUSER QUESTION: "${transcript}"\n\nWrite a helpful 2-4 sentence Indian cyber-safety answer in ${resolvedLang} directly addressing whether this situation could be a phishing/scam risk and exactly how to verify safely. Do NOT repeat the user's question.`,
+                          },
+                        ],
+                      },
+                    ],
+                    config: {
+                      systemInstruction,
+                      temperature: 0.25,
+                      maxOutputTokens: 600,
+                      responseMimeType: "application/json",
+                      responseSchema: botResponseSchema,
+                      abortSignal: AbortSignal.any([
+                        request.signal,
+                        AbortSignal.timeout(10000),
+                      ]),
+                    },
+                  });
+                  const recJson = recoveryResp.text?.trim();
+                  if (recJson) {
+                    const recParsed = JSON.parse(recJson) as {
+                      reply?: string;
+                      spokenSummary?: string;
+                      followUpQuestions?: string[];
+                      emergencyDetected?: boolean;
+                    };
+                    if (
+                      recParsed.reply?.trim() &&
+                      !isEchoReply(transcript, recParsed.reply)
+                    ) {
+                      candidateReply = recParsed.reply.trim();
+                      candidateSpoken =
+                        recParsed.spokenSummary?.trim() || candidateReply;
+                      recovered = true;
+                      if (
+                        Array.isArray(recParsed.followUpQuestions) &&
+                        recParsed.followUpQuestions.length > 0
+                      ) {
+                        parsed.followUpQuestions = recParsed.followUpQuestions;
+                      }
+                      if (typeof recParsed.emergencyDetected === "boolean") {
+                        parsed.emergencyDetected = recParsed.emergencyDetected;
+                      }
+                    }
+                  }
+                } catch {
+                  // Fall through to domain fallback cleanly
+                }
+                if (!recovered) {
+                  candidateReply = buildContextAwareFallbackReply({
+                    question: transcript,
+                    lang: resolvedLang,
+                    portalSource,
+                    threatId,
+                    threatTitle,
+                    threatSnippet,
+                    timeline,
+                  });
+                  candidateSpoken = candidateReply;
+                }
+              }
+
+              reply = candidateReply;
               spokenSummary = sanitizeForSpeech(
-                parsed.spokenSummary?.trim() || reply,
+                candidateSpoken,
                 resolvedLang,
                 195
               );
@@ -717,7 +836,9 @@ export async function POST(request: Request) {
                   followUpQuestions = cleanedFollowUps;
                 }
               }
-              lastHealthyBotModel = modelName;
+              if (!voiceAttachment) {
+                lastHealthyBotModel = modelName;
+              }
               provider = modelName;
               break;
             }
@@ -812,6 +933,8 @@ export async function POST(request: Request) {
                 ttsCached: ttsResult?.ok ? ttsResult.cached : false,
                 ttsFallback:
                   ttsResult && !ttsResult.ok ? ttsResult.fallback : null,
+                ttsFallbackReason:
+                  ttsResult && !ttsResult.ok ? ttsResult.reason : null,
                 savedMessages: persisted,
               });
             }
@@ -859,6 +982,8 @@ export async function POST(request: Request) {
       audioMimeType: ttsResult?.ok ? ttsResult.mimeType : null,
       ttsCached: ttsResult?.ok ? ttsResult.cached : false,
       ttsFallback: ttsResult && !ttsResult.ok ? ttsResult.fallback : null,
+      ttsFallbackReason:
+        ttsResult && !ttsResult.ok ? ttsResult.reason : null,
       emergencyDetected,
       followUpQuestions,
       provider,

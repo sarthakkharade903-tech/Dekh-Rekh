@@ -55,7 +55,7 @@ android {
     namespace "app.dekhrekh.shield"
     defaultConfig {
         applicationId "app.dekhrekh.shield"
-        minSdkVersion 21
+        minSdkVersion 24
         targetSdkVersion 36
         versionCode 1
         versionName "1"

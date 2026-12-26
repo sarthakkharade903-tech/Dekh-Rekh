@@ -292,6 +292,8 @@ export function SafetyHelplineWorkspace({
 
   // Audio Playback & Mic Hardware Refs
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const playbackCtxRef = useRef<AudioContext | null>(null);
+  const activeBufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const ttsBlobCacheRef = useRef<Map<string, string>>(new Map());
   const previewRecRef = useRef<SpeechRecInstance | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -304,19 +306,54 @@ export function SafetyHelplineWorkspace({
   const speechStartedRef = useRef(false);
   const lastLoudAtRef = useRef<number>(0);
 
+  // Must be called synchronously inside user click/tap handlers so Chrome/Edge/Android
+  // keep audio playback unlocked even 10-20s later after async AI + Sarvam synthesis.
+  const unlockPlaybackAudio = useCallback(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (window.AudioContext) {
+        if (
+          !playbackCtxRef.current ||
+          playbackCtxRef.current.state === "closed"
+        ) {
+          playbackCtxRef.current = new window.AudioContext();
+        }
+        if (playbackCtxRef.current.state === "suspended") {
+          void playbackCtxRef.current.resume().catch(() => {});
+        }
+      }
+      if (!audioElRef.current) {
+        const el = new Audio();
+        el.preload = "auto";
+        audioElRef.current = el;
+      }
+    } catch {
+      // Safe no-op if audio context unavailable
+    }
+  }, []);
+
   const silenceExternalAudio = useCallback(() => {
+    if (activeBufferSourceRef.current) {
+      try {
+        activeBufferSourceRef.current.onended = null;
+        activeBufferSourceRef.current.stop();
+        activeBufferSourceRef.current.disconnect();
+      } catch {
+        // Ignore already stopped Web Audio node
+      }
+      activeBufferSourceRef.current = null;
+    }
     if (audioElRef.current) {
       const el = audioElRef.current;
       el.onended = null;
       el.onerror = null;
       el.pause();
-      el.src = "";
+      el.removeAttribute("src");
       try {
         el.load();
       } catch {
         // Ignore media reset error
       }
-      audioElRef.current = null;
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -411,6 +448,10 @@ export function SafetyHelplineWorkspace({
     return () => {
       isMountedRef.current = false;
       abortAndSilenceExternalMedia();
+      if (playbackCtxRef.current && playbackCtxRef.current.state !== "closed") {
+        void playbackCtxRef.current.close().catch(() => {});
+        playbackCtxRef.current = null;
+      }
     };
   }, [abortAndSilenceExternalMedia]);
 
@@ -441,7 +482,8 @@ export function SafetyHelplineWorkspace({
       id: string,
       textToSpeak: string,
       targetLang: Language,
-      expectedSessionId?: number
+      expectedSessionId?: number,
+      fallbackReason?: string | null
     ) => {
       if (
         !isMountedRef.current ||
@@ -455,6 +497,7 @@ export function SafetyHelplineWorkspace({
         return;
       }
       stopAudioPlayback();
+      const reasonSuffix = fallbackReason ? ` • Fallback: ${fallbackReason}` : "";
       const utterance = new SpeechSynthesisUtterance(textToSpeak);
       utterance.lang = LANG_SPEECH_CODE[targetLang];
       utterance.rate = voicePace;
@@ -468,7 +511,9 @@ export function SafetyHelplineWorkspace({
           return;
         }
         setSpeakingId(id);
-        setTtsProviderLabel(`Device Voice (${LANG_NATIVE_BADGE[targetLang]})`);
+        setTtsProviderLabel(
+          `Device Voice (${LANG_NATIVE_BADGE[targetLang]}${reasonSuffix})`
+        );
       };
       utterance.onend = () => {
         if (isMountedRef.current) setSpeakingId(null);
@@ -515,6 +560,46 @@ export function SafetyHelplineWorkspace({
         ) {
           return;
         }
+
+        // Primary path: Web Audio API AudioContext unlocked synchronously on user tap
+        // (avoids Chrome/Edge NotAllowedError when async reply + Sarvam arrive >5s later!)
+        const ctx = playbackCtxRef.current;
+        if (ctx && ctx.state !== "closed") {
+          try {
+            if (ctx.state === "suspended") {
+              await ctx.resume();
+            }
+            const rawBin = window.atob(audioBase64);
+            const bytes = new Uint8Array(rawBin.length);
+            for (let i = 0; i < rawBin.length; i += 1) {
+              bytes[i] = rawBin.charCodeAt(i);
+            }
+            const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+            if (
+              !isMountedRef.current ||
+              callSessionIdRef.current !== expectedSessionId
+            ) {
+              return;
+            }
+            const srcNode = ctx.createBufferSource();
+            srcNode.buffer = decoded;
+            srcNode.connect(ctx.destination);
+            activeBufferSourceRef.current = srcNode;
+            setSpeakingId(id);
+            setTtsProviderLabel(providerLabel);
+            srcNode.onended = () => {
+              if (activeBufferSourceRef.current === srcNode) {
+                activeBufferSourceRef.current = null;
+              }
+              if (isMountedRef.current) setSpeakingId(null);
+            };
+            srcNode.start(0);
+            return;
+          } catch {
+            // Fall through cleanly to persistent HTMLAudioElement
+          }
+        }
+
         const audio = new Audio(dataUrl);
         audioElRef.current = audio;
         setSpeakingId(id);
@@ -527,7 +612,8 @@ export function SafetyHelplineWorkspace({
             id,
             fallbackText,
             targetLang,
-            expectedSessionId
+            expectedSessionId,
+            "audio_element_error"
           );
         await audio.play();
         if (
@@ -535,8 +621,7 @@ export function SafetyHelplineWorkspace({
           callSessionIdRef.current !== expectedSessionId
         ) {
           audio.pause();
-          audio.src = "";
-          if (audioElRef.current === audio) audioElRef.current = null;
+          audio.removeAttribute("src");
           setSpeakingId(null);
         }
       } catch {
@@ -544,7 +629,8 @@ export function SafetyHelplineWorkspace({
           id,
           fallbackText,
           targetLang,
-          expectedSessionId
+          expectedSessionId,
+          "autoplay_blocked"
         );
       }
     },
@@ -555,6 +641,7 @@ export function SafetyHelplineWorkspace({
     async (id: string, textToSpeak: string, turnLang?: Language) => {
       const clean = textToSpeak.trim();
       if (!clean) return;
+      unlockPlaybackAudio();
       const targetLang = turnLang ?? language;
       stopAudioPlayback();
       const mySession = callSessionIdRef.current;
@@ -567,22 +654,19 @@ export function SafetyHelplineWorkspace({
       const cacheKey = `${targetLang}|${voicePace}|${clean}`;
       const cachedUrl = ttsBlobCacheRef.current.get(cacheKey);
       if (cachedUrl) {
-        try {
-          const audio = new Audio(cachedUrl);
-          audioElRef.current = audio;
-          setSpeakingId(id);
-          setTtsProviderLabel(
-            `Sarvam HD (${LANG_NATIVE_BADGE[targetLang]} • Cached)`
+        const b64 = cachedUrl.split(",")[1];
+        if (b64) {
+          await playBase64Wav(
+            id,
+            clean,
+            targetLang,
+            b64,
+            "audio/wav",
+            `Sarvam HD (${LANG_NATIVE_BADGE[targetLang]} • Cached)`,
+            clean,
+            mySession
           );
-          audio.onended = () => {
-            if (isMountedRef.current) setSpeakingId(null);
-          };
-          audio.onerror = () =>
-            speakWithBrowserFallback(id, clean, targetLang, mySession);
-          await audio.play();
           return;
-        } catch {
-          // fallback cleanly
         }
       }
 
@@ -592,6 +676,7 @@ export function SafetyHelplineWorkspace({
       const ctrl = new AbortController();
       activeAbortRef.current = ctrl;
 
+      let fallbackReason: string | null = null;
       try {
         setAudioPreparing(true);
         const res = await fetch("/api/tts", {
@@ -612,6 +697,7 @@ export function SafetyHelplineWorkspace({
           audioBase64?: string;
           mimeType?: string;
           cached?: boolean;
+          reason?: string;
         };
         setAudioPreparing(false);
         if (callSessionIdRef.current !== mySession) return;
@@ -628,11 +714,13 @@ export function SafetyHelplineWorkspace({
           );
           return;
         }
+        fallbackReason = data.reason ?? (res.ok ? "sarvam_empty" : `http_${res.status}`);
       } catch (err) {
         setAudioPreparing(false);
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
+        fallbackReason = "tts_network_error";
       } finally {
         if (activeAbortRef.current === ctrl) {
           activeAbortRef.current = null;
@@ -640,7 +728,13 @@ export function SafetyHelplineWorkspace({
       }
 
       if (isMountedRef.current && callSessionIdRef.current === mySession) {
-        speakWithBrowserFallback(id, clean, targetLang, mySession);
+        speakWithBrowserFallback(
+          id,
+          clean,
+          targetLang,
+          mySession,
+          fallbackReason
+        );
       }
     },
     [
@@ -648,6 +742,7 @@ export function SafetyHelplineWorkspace({
       playBase64Wav,
       speakWithBrowserFallback,
       stopAudioPlayback,
+      unlockPlaybackAudio,
       voiceEngine,
       voicePace,
     ]
@@ -694,6 +789,7 @@ export function SafetyHelplineWorkspace({
           audioMimeType?: string | null;
           ttsCached?: boolean;
           ttsFallback?: string | null;
+          ttsFallbackReason?: string | null;
         };
 
         if (evt.type === "reply") {
@@ -780,7 +876,8 @@ export function SafetyHelplineWorkspace({
               botTurnId,
               activeSpokenText,
               activeReplyLang,
-              mySession
+              mySession,
+              evt.ttsFallbackReason
             );
           }
         }
@@ -1125,6 +1222,7 @@ export function SafetyHelplineWorkspace({
 
   const finishCallRecording = useCallback(
     (cancel: boolean) => {
+      if (!cancel) unlockPlaybackAudio();
       cancelClipFlagRef.current = cancel;
       if (!cancel) playSoftCue("send");
       try {
@@ -1142,7 +1240,7 @@ export function SafetyHelplineWorkspace({
         setClipRecording(false);
       }
     },
-    [stopRecordingHardware]
+    [stopRecordingHardware, unlockPlaybackAudio]
   );
 
   const startCallRecording = useCallback(async () => {
@@ -1159,6 +1257,7 @@ export function SafetyHelplineWorkspace({
     }
 
     stopAudioPlayback();
+    unlockPlaybackAudio();
     cancelClipFlagRef.current = false;
     speechStartedRef.current = false;
     lastLoudAtRef.current = performance.now();
@@ -1291,6 +1390,7 @@ export function SafetyHelplineWorkspace({
     sendRecordedVoiceClip,
     stopAudioPlayback,
     stopRecordingHardware,
+    unlockPlaybackAudio,
   ]);
 
   const handleSelectAlertContext = (entry: PortalTimelineEntry) => {
@@ -1842,9 +1942,14 @@ export function SafetyHelplineWorkspace({
                     <p className="truncate text-xs font-semibold text-emerald-800">
                       &ldquo;{livePreviewText}&rdquo;
                     </p>
-                  ) : ttsProviderLabel && speakingId ? (
+                  ) : ttsProviderLabel &&
+                    (speakingId || ttsProviderLabel.includes("Fallback")) ? (
                     <p className="truncate text-[11px] font-medium text-indigo-brand">
                       {ttsProviderLabel}
+                    </p>
+                  ) : ttsProviderLabel ? (
+                    <p className="truncate text-[11px] font-medium text-emerald-800">
+                      Voice ready • {ttsProviderLabel}
                     </p>
                   ) : (
                     <p className="hidden truncate text-[11px] text-ink-secondary sm:block">
@@ -2048,7 +2153,10 @@ export function SafetyHelplineWorkspace({
                     key={prompt}
                     type="button"
                     disabled={sending}
-                    onClick={() => void sendQuestion(prompt)}
+                    onClick={() => {
+                      unlockPlaybackAudio();
+                      void sendQuestion(prompt);
+                    }}
                     className="shrink-0 rounded-full border border-border-warm bg-surface px-3 py-1 text-xs font-semibold text-ink shadow-2xs transition-colors hover:border-indigo-brand/40 hover:bg-indigo-tint/45 disabled:opacity-60"
                   >
                     {prompt}
@@ -2060,6 +2168,7 @@ export function SafetyHelplineWorkspace({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                unlockPlaybackAudio();
                 void sendQuestion(input);
               }}
               className="flex items-center gap-2 px-3.5 py-2.5 sm:px-4"

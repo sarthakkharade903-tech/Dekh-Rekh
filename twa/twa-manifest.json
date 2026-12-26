@@ -56,7 +56,7 @@
     "isChromeOSOnly":  false,
     "isMetaQuest":  false,
     "fullScopeUrl":  "https://dekh-rekh.vercel.app/",
-    "minSdkVersion":  21,
+    "minSdkVersion":  24,
     "shareTarget":  {
                         "action":  "https://dekh-rekh.vercel.app/api/share-receiver",
                         "method":  "POST",

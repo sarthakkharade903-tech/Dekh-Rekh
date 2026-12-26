@@ -85,8 +85,8 @@ export async function synthesizeSarvamSpeech(params: {
 
   const cfg = LANG_CONFIG[params.language];
   const combinedSignal = params.signal
-    ? AbortSignal.any([params.signal, AbortSignal.timeout(10000)])
-    : AbortSignal.timeout(10000);
+    ? AbortSignal.any([params.signal, AbortSignal.timeout(12000)])
+    : AbortSignal.timeout(12000);
 
   try {
     const res = await fetch(SARVAM_TTS_ENDPOINT, {
