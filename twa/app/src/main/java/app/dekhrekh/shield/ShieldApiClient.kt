@@ -17,7 +17,11 @@ import java.io.BufferedReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 data class ApiCallResult(
     val ok: Boolean,
@@ -26,8 +30,13 @@ data class ApiCallResult(
     val error: String?,
 )
 
+data class LiveCallCheckOutcome(
+    val whitelisted: Boolean,
+    val match: ScamCallerEntry?,
+)
+
 object ShieldApiClient {
-    private val executor = Executors.newFixedThreadPool(2)
+    private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun executeRequest(
@@ -35,14 +44,16 @@ object ShieldApiClient {
         path: String,
         pairingCode: String,
         body: JSONObject? = null,
+        connectTimeoutMs: Int = 8000,
+        readTimeoutMs: Int = 25000,
     ): ApiCallResult {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL("${ShieldConfig.BASE_URL}$path")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 8000
-                readTimeout = 25000
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("x-device-token", pairingCode)
                 if (body != null) {
@@ -168,6 +179,59 @@ object ShieldApiClient {
                 }
             }
         }
+    }
+
+    fun checkIncomingCallLive(
+        context: Context,
+        phoneNumber: String,
+        timeoutMs: Long = 2200L,
+    ): LiveCallCheckOutcome? {
+        val code = ShieldConfig.getPairingCode(context)
+        if (code.length != 6) return null
+
+        val outcomeRef = AtomicReference<LiveCallCheckOutcome?>(null)
+        val latch = CountDownLatch(1)
+        executor.execute {
+            try {
+                val encoded = URLEncoder.encode(phoneNumber, "UTF-8")
+                val res = executeRequest(
+                    method = "GET",
+                    path = "/api/ingest/call-check?phone=$encoded",
+                    pairingCode = code,
+                    connectTimeoutMs = 1500,
+                    readTimeoutMs = 1800,
+                )
+                if (res.ok && res.json != null) {
+                    val whitelisted = res.json.optBoolean("whitelisted", false)
+                    val matched = res.json.optBoolean("matched", false)
+                    val obj = if (matched) res.json.optJSONObject("match") else null
+                    val entry = if (obj != null) {
+                        ScamCallerEntry(
+                            phoneNumber = obj.optString("phoneNumber", phoneNumber),
+                            digitsOnly = obj.optString("digitsOnly", ShieldConfig.normalizeDigits(phoneNumber)),
+                            category = obj.optString("category", "Reported Scam Caller"),
+                            seriesType = obj.optString("seriesType", "10-digit-mobile"),
+                            riskLevel = obj.optString("riskLevel", "high"),
+                            reportCount = obj.optInt("reportCount", 1),
+                            isVerifiedScam = obj.optBoolean("isVerifiedScam", false),
+                        )
+                    } else {
+                        null
+                    }
+                    outcomeRef.set(LiveCallCheckOutcome(whitelisted, entry))
+                }
+            } catch (_: Exception) {
+                // Keep screening responsive within Android's 5s deadline
+            } finally {
+                latch.countDown()
+            }
+        }
+        try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            // ignore
+        }
+        return outcomeRef.get()
     }
 
     fun ingestCall(

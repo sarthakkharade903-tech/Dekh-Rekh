@@ -30,7 +30,7 @@ object ShieldConfig {
     private const val KEY_ALERTS_SENT = "alerts_sent"
     private const val KEY_CALLS_SCREENED = "calls_screened"
 
-    private const val SCAM_CACHE_TTL_MS = 30 * 60 * 1000L
+    private const val SCAM_CACHE_TTL_MS = 2 * 60 * 1000L
 
     private fun prefs(context: Context): SharedPreferences {
         return context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

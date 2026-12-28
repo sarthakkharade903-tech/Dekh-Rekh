@@ -28,21 +28,33 @@ class UnityCallScreeningService : CallScreeningService() {
 
         ShieldConfig.incrementCallsScreened(applicationContext)
 
-        // Sub-50ms local cache + TRAI series check so respondToCall completes well under Android's 5s limit
+        // 1. Sub-10ms local cache check, then live cloud check (<2.2s) if not cached yet
         val cachedMatch = ShieldConfig.findCachedScamMatch(applicationContext, rawNumber)
+        val liveOutcome = if (cachedMatch == null && ShieldConfig.isPaired(applicationContext)) {
+            ShieldApiClient.checkIncomingCallLive(applicationContext, rawNumber, 2200L)
+        } else {
+            null
+        }
+
+        if (liveOutcome?.whitelisted == true) {
+            respondToCall(callDetails, CallResponse.Builder().build())
+            return
+        }
+
+        val effectiveMatch = cachedMatch ?: liveOutcome?.match
         val seriesFlag = classifyFastPhoneRisk(rawNumber)
 
         val responseBuilder = CallResponse.Builder()
-        if (cachedMatch != null && cachedMatch.isVerifiedScam && cachedMatch.riskLevel == "critical") {
+        if (effectiveMatch != null && effectiveMatch.isVerifiedScam && effectiveMatch.riskLevel == "critical") {
             responseBuilder.setSilenceCall(false)
             responseBuilder.setSkipCallLog(false)
             responseBuilder.setSkipNotification(false)
         }
         respondToCall(callDetails, responseBuilder.build())
 
-        if (cachedMatch != null || seriesFlag != null) {
-            val category = cachedMatch?.category ?: seriesFlag!!.first
-            val riskLevel = cachedMatch?.riskLevel ?: seriesFlag!!.second
+        if (effectiveMatch != null || seriesFlag != null) {
+            val category = effectiveMatch?.category ?: seriesFlag!!.first
+            val riskLevel = effectiveMatch?.riskLevel ?: seriesFlag!!.second
             val displayCaller = if (!callerName.isNullOrBlank()) "$callerName ($rawNumber)" else rawNumber
 
             ShieldAlertNotifier.showThreatAlert(
@@ -56,14 +68,14 @@ class UnityCallScreeningService : CallScreeningService() {
                 context = applicationContext,
                 phoneNumber = rawNumber,
                 callerName = callerName,
-                screeningAction = if (cachedMatch != null) "cached_scam_hit" else "series_risk_alert",
+                screeningAction = if (effectiveMatch != null) "scam_directory_hit" else "series_risk_alert",
                 matchedCategory = category,
                 matchedRiskLevel = riskLevel,
             )
         }
 
-        // Refresh local cache quietly when stale
-        ShieldApiClient.syncScamList(applicationContext, force = false)
+        // Refresh local cache quietly when stale or after a new live hit
+        ShieldApiClient.syncScamList(applicationContext, force = (liveOutcome?.match != null))
     }
 
     private fun classifyFastPhoneRisk(rawNumber: String): Pair<String, String>? {
