@@ -80,7 +80,13 @@ export default function PrivacyPolicyPage() {
             {hero.subtitle}
           </p>
           <p className="text-xs font-semibold text-ink-muted">
-            Effective Date: December 25, 2026 • Application: Dekh-Rekh (UnityVault) • Contact: support@dekhrekh.app
+            Effective Date: December 25, 2026 • Application: Dekh-Rekh (UnityVault) • Contact:{" "}
+            <a
+              href="mailto:lawyerassist.team@gmail.com"
+              className="underline decoration-indigo-brand/30 underline-offset-2 hover:text-indigo-brand"
+            >
+              lawyerassist.team@gmail.com
+            </a>
           </p>
         </div>
       </section>
