@@ -51,4 +51,5 @@ Important Credentials of Dekh-rekh.txt
 /twa/app/build/
 /twa/build/
 /twa/.gradle/
+/twa/.kotlin/
 /twa/local.properties

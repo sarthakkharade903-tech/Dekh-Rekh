@@ -15,4 +15,13 @@
 -->
 <resources>
     <color name="shortcut_background">#F5F5F5</color>
+    <color name="shield_canvas">#FFFBF5</color>
+    <color name="shield_indigo">#1E1B4B</color>
+    <color name="shield_saffron">#EA580C</color>
+    <color name="shield_border">#E7DFD3</color>
+    <color name="shield_muted">#64748B</color>
+    <color name="shield_ok_bg">#ECFDF5</color>
+    <color name="shield_ok_text">#047857</color>
+    <color name="shield_warn_bg">#FFF7ED</color>
+    <color name="shield_warn_text">#C2410C</color>
 </resources>

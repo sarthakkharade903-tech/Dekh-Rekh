@@ -15,6 +15,7 @@
  */
 package app.dekhrekh.shield;
 
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Build;
@@ -24,13 +25,34 @@ import android.os.Bundle;
 
 public class LauncherActivity
         extends com.google.androidbrowserhelper.trusted.LauncherActivity {
-    
 
-    
+    private boolean redirectToSetup = false;
+
+    @Override
+    protected boolean shouldLaunchImmediately() {
+        return !redirectToSetup;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Intent incoming = getIntent();
+        String action = incoming != null ? incoming.getAction() : null;
+        String incomingData = incoming != null ? incoming.getDataString() : null;
+        boolean isShareIntent = Intent.ACTION_SEND.equals(action)
+                || Intent.ACTION_SEND_MULTIPLE.equals(action);
+        boolean wantsSetup = incomingData != null && incomingData.endsWith("/shield-setup");
+
+        redirectToSetup = !isShareIntent
+                && (wantsSetup || ShieldConfig.shouldLaunchSetupFirst(this));
+
         super.onCreate(savedInstanceState);
+
+        if (redirectToSetup) {
+            startActivity(new Intent(this, ShieldSetupActivity.class));
+            finish();
+            return;
+        }
+
         // Setting an orientation crashes the app due to the transparent background on Android 8.0
         // Oreo and below. We only set the orientation on Oreo and above. This only affects the
         // splash screen and Chrome will still respect the orientation.
@@ -40,15 +62,19 @@ public class LauncherActivity
         } else {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
+
+        ShieldApiClient.syncScamList(this, false, null);
     }
 
     @Override
     protected Uri getLaunchingUrl() {
-        // Get the original launch Url.
-        Uri uri = super.getLaunchingUrl();
-
-        
-
-        return uri;
+        Intent incoming = getIntent();
+        if (incoming != null && Intent.ACTION_VIEW.equals(incoming.getAction())) {
+            Uri data = incoming.getData();
+            if (data != null && data.toString().startsWith(ShieldConfig.BASE_URL)) {
+                return data;
+            }
+        }
+        return super.getLaunchingUrl();
     }
 }
