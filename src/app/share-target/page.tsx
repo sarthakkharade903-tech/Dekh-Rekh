@@ -174,6 +174,18 @@ function ShareTargetRunner() {
       try {
         const threatIdParam = searchParams.get("threatId");
         const safeDecisionParam = searchParams.get("safeDecision");
+        const droppedCount = Number.parseInt(
+          searchParams.get("droppedCount") || "0",
+          10
+        );
+        const droppedNames = searchParams.get("droppedNames")?.trim() || "";
+        if (Number.isFinite(droppedCount) && droppedCount > 0) {
+          setFileLimitError(
+            `Maximum ${MAX_QUICK_DROP_FILES} attachments allowed per share. Processed the first ${MAX_QUICK_DROP_FILES} and skipped ${droppedCount} extra file(s)${
+              droppedNames ? `: ${droppedNames}` : ""
+            }. Share them separately if needed.`
+          );
+        }
 
         if (threatIdParam) {
           let found = threats.find((t) => t.id === threatIdParam);
@@ -307,6 +319,23 @@ function ShareTargetRunner() {
         )}
       </section>
 
+      {fileLimitError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950"
+        >
+          <span>{fileLimitError}</span>
+          <button
+            type="button"
+            onClick={() => setFileLimitError(null)}
+            aria-label="Dismiss attachment error"
+            className="shrink-0 rounded p-0.5 text-amber-800 hover:bg-amber-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {analyzing && (
         <div className="flex items-center justify-center gap-3 rounded-3xl border border-amber-200 bg-white p-8 text-sm font-bold text-indigo-brand">
           <Loader2 className="h-5 w-5 animate-spin text-saffron-brand" />
@@ -379,23 +408,6 @@ function ShareTargetRunner() {
                   </button>
                 </div>
               ))}
-            </div>
-          )}
-
-          {fileLimitError && (
-            <div
-              role="alert"
-              className="flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
-            >
-              <span>{fileLimitError}</span>
-              <button
-                type="button"
-                onClick={() => setFileLimitError(null)}
-                aria-label="Dismiss attachment error"
-                className="shrink-0 rounded p-0.5 text-amber-800 hover:bg-amber-100"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
             </div>
           )}
 

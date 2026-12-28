@@ -246,13 +246,17 @@ check("BUG 12: FamilyCircleView shows validation error when whitelist identifier
   assert.ok(!family.includes("if (!whitelistValue.trim()) return;"), "must not silently return without feedback");
 });
 
-// BUG 13: Quick Drop & Message Guard & API reject 4th attachment explicitly
+// BUG 13: Quick Drop, Message Guard, share-receiver & API reject 4th attachment explicitly
 check("BUG 13: Upload handlers preserve existing files and explicitly warn on 4th attachment", () => {
   const share = read("src/app/share-target/page.tsx");
+  const shareReceiver = read("src/app/api/share-receiver/route.ts");
   const ws = read("src/components/ModuleWorkspaceView.tsx");
   const analyze = read("src/app/api/analyze/route.ts");
   assert.ok(!share.includes(".slice(0, 3))"), "share-target must not silently truncate to 3");
   assert.ok(share.includes("Maximum ${MAX_QUICK_DROP_FILES} attachments allowed"), "share-target must display 3-file error");
+  assert.ok(share.includes('searchParams.get("droppedCount")'), "share-target must display server overflow warning");
+  assert.ok(!shareReceiver.includes("rawFiles.slice(0, 3)"), "share-receiver must not silently slice rawFiles");
+  assert.ok(shareReceiver.includes("droppedFiles.length > 0") && shareReceiver.includes("droppedCount"), "share-receiver must report dropped overflow files");
   assert.ok(!ws.includes(".slice(0, 3))"), "ModuleWorkspaceView must not silently truncate to 3");
   assert.ok(ws.includes("Maximum ${MAX_MESSAGE_FILES} attachments allowed"), "ModuleWorkspaceView must display 3-file error");
   assert.ok(analyze.includes("if (incomingAttachments.length > MAX_ATTACHMENTS)"), "analyze JSON route must reject >3 files");

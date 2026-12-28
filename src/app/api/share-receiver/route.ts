@@ -75,17 +75,34 @@ export async function POST(request: Request) {
     const title = String(fd.get("title") ?? "").trim();
     const text = String(fd.get("text") ?? "").trim();
     const sharedUrl = String(fd.get("url") ?? "").trim();
+    const MAX_SHARED_FILES = 3;
     const rawFiles = [
       ...fd.getAll("files"),
       ...fd.getAll("file"),
       ...fd.getAll("media"),
     ];
+    const validFiles = rawFiles.filter(
+      (item): item is File => item instanceof File && item.size > 0
+    );
+    const acceptedFiles = validFiles.slice(0, MAX_SHARED_FILES);
+    const droppedFiles = validFiles.slice(MAX_SHARED_FILES);
+    const applyOverflowParams = (target: URL) => {
+      if (droppedFiles.length > 0) {
+        target.searchParams.set("droppedCount", String(droppedFiles.length));
+        target.searchParams.set(
+          "droppedNames",
+          droppedFiles
+            .map((f) => f.name)
+            .join(", ")
+            .slice(0, 300)
+        );
+      }
+    };
 
     const textSnippets: string[] = [];
     const attachments: MediaAttachment[] = [];
 
-    for (const item of rawFiles.slice(0, 3)) {
-      if (!(item instanceof File) || item.size === 0) continue;
+    for (const item of acceptedFiles) {
       const isTextFile =
         item.type.startsWith("text/") ||
         item.name.toLowerCase().endsWith(".txt");
@@ -118,6 +135,7 @@ export async function POST(request: Request) {
       if (title) target.searchParams.set("title", title.slice(0, 200));
       if (text) target.searchParams.set("text", text.slice(0, 1000));
       if (sharedUrl) target.searchParams.set("url", sharedUrl.slice(0, 400));
+      applyOverflowParams(target);
       return NextResponse.redirect(target.toString(), 303);
     }
 
@@ -143,6 +161,7 @@ export async function POST(request: Request) {
       target.searchParams.set("safeDecision", analysis.decision);
       target.searchParams.set("safeTitle", analysis.title.en.slice(0, 160));
     }
+    applyOverflowParams(target);
     return NextResponse.redirect(target.toString(), 303);
   } catch {
     return NextResponse.redirect(
