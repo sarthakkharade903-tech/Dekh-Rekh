@@ -49,19 +49,18 @@ function check(name, fn) {
 
 console.log("=== Regression Checks: 13 Momentic Mo QA Findings ===");
 
-// BUG 1: SOS 1930 emergency card pinned outside scrollable chat feed
-check("BUG 1: HelplineDrawer emergency card sits outside chatScrollRef container", () => {
+// BUG 1: SOS 1930 emergency card pinned outside both chat scroll & tab conditionals
+check("BUG 1: HelplineDrawer emergency card sits outside chatScrollRef and tab conditionals", () => {
   const src = read("src/components/HelplineDrawer.tsx");
-  const scrollIdx = src.indexOf("ref={chatScrollRef}");
   const emergencyIdx = src.indexOf("Pinned Golden-Hour 1930 Emergency Card");
-  const footerIdx = src.indexOf("Pinned Bottom Quick Chips Strip");
-  assert.ok(scrollIdx > -1, "chatScrollRef missing");
-  assert.ok(emergencyIdx > scrollIdx, "emergency card must appear after chatScrollRef container");
-  assert.ok(footerIdx > emergencyIdx, "emergency card must appear above bottom input footer");
-  const between = src.slice(scrollIdx, emergencyIdx);
-  const opens = (between.match(/<div\b/g) || []).length;
-  const closes = (between.match(/<\/div>/g) || []).length;
-  assert.ok(closes > opens, `expected chatScrollRef div to close before emergency card (opens=${opens}, closes=${closes})`);
+  const companionIdx = src.indexOf('{activeTab === "companion" && (');
+  const scrollIdx = src.indexOf("ref={chatScrollRef}");
+  const timelineIdx = src.indexOf('{activeTab === "timeline" && (');
+  assert.ok(emergencyIdx > -1, "emergency card missing");
+  assert.ok(companionIdx > emergencyIdx, "emergency card must sit above companion tab block so it stays visible on timeline tab too");
+  assert.ok(scrollIdx > companionIdx, "chatScrollRef must be inside companion tab");
+  assert.ok(timelineIdx > scrollIdx, "timeline tab must follow companion tab");
+  assert.equal((src.match(/Pinned Golden-Hour 1930 Emergency Card/g) || []).length, 1, "should render a single shared emergency bar");
 });
 
 // BUG 2: Marathi signup password requirements localized
