@@ -1,11 +1,13 @@
 package app.dekhrekh.shield
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -269,6 +271,41 @@ object ShieldApiClient {
 
 object ShieldAlertNotifier {
     private const val CHANNEL_ID = "dekhrekh_live_shield"
+    private const val CALL_CHANNEL_ID = "dekhrekh_scam_call_alert"
+    private const val ALERT_RED_COLOR = 0xFFDC2626.toInt()
+
+    private fun getAuthorizedManager(context: Context): NotificationManager? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return null
+        }
+        return context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    }
+
+    private fun ensureChannel(
+        mgr: NotificationManager,
+        id: String,
+        name: String,
+        desc: String,
+        vibrationPattern: LongArray? = null,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = desc
+                enableVibration(true)
+                if (vibrationPattern != null) {
+                    setVibrationPattern(vibrationPattern)
+                }
+                enableLights(true)
+                lightColor = Color.RED
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            mgr.createNotificationChannel(channel)
+        }
+    }
 
     fun showThreatAlert(
         context: Context,
@@ -276,27 +313,13 @@ object ShieldAlertNotifier {
         body: String,
         threatId: String? = null,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
-
-        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Dekh-Rekh Live Scam Shield",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Real-time warnings for flagged WhatsApp/SMS links and scam callers"
-                enableVibration(true)
-            }
-            mgr.createNotificationChannel(channel)
-        }
+        val mgr = getAuthorizedManager(context) ?: return
+        ensureChannel(
+            mgr = mgr,
+            id = CHANNEL_ID,
+            name = "Dekh-Rekh Live Scam Shield",
+            desc = "Real-time warnings for flagged WhatsApp/SMS links and scam alerts",
+        )
 
         val targetUrl = if (!threatId.isNullOrBlank()) {
             "${ShieldConfig.BASE_URL}/?threat=$threatId"
@@ -319,14 +342,64 @@ object ShieldAlertNotifier {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_icon)
+            .setColor(ALERT_RED_COLOR)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
         mgr.notify((System.currentTimeMillis() and 0x7FFFFFFF).toInt(), notification)
+    }
+
+    fun showScamCallWarning(
+        context: Context,
+        callerDisplay: String,
+        category: String,
+        riskLevel: String,
+    ) {
+        val mgr = getAuthorizedManager(context) ?: return
+        ensureChannel(
+            mgr = mgr,
+            id = CALL_CHANNEL_ID,
+            name = "Dekh-Rekh Scam Call Warnings",
+            desc = "Urgent red call alerts when a reported scam caller rings",
+            vibrationPattern = longArrayOf(0L, 350L, 150L, 350L, 150L, 400L),
+        )
+
+        val warningIntent = Intent(context, ScamCallWarningActivity::class.java).apply {
+            putExtra(ScamCallWarningActivity.EXTRA_CALLER, callerDisplay)
+            putExtra(ScamCallWarningActivity.EXTRA_CATEGORY, category)
+            putExtra(ScamCallWarningActivity.EXTRA_RISK_LEVEL, riskLevel)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            9019,
+            warningIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val bodyText = "$category — Do NOT share OTP, UPI PIN, or install remote-access apps."
+        val notification = NotificationCompat.Builder(context, CALL_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_icon)
+            .setColor(ALERT_RED_COLOR)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(longArrayOf(0L, 350L, 150L, 350L, 150L, 400L))
+            .setContentTitle("SCAM CALL WARNING: $callerDisplay")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setFullScreenIntent(pendingIntent, true)
+            .build()
+
+        mgr.notify(9019, notification)
     }
 }

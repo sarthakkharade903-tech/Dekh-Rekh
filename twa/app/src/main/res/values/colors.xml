@@ -24,4 +24,8 @@
     <color name="shield_ok_text">#047857</color>
     <color name="shield_warn_bg">#FFF7ED</color>
     <color name="shield_warn_text">#C2410C</color>
+    <color name="shield_danger_bg">#FEF2F2</color>
+    <color name="shield_danger_border">#FECACA</color>
+    <color name="shield_danger_red">#DC2626</color>
+    <color name="shield_danger_dark">#991B1B</color>
 </resources>

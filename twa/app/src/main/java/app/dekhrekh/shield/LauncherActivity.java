@@ -63,7 +63,9 @@ public class LauncherActivity
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
 
-        ShieldApiClient.syncScamList(this, false, null);
+        if (!ShieldConfig.isShieldPaused(this)) {
+            ShieldApiClient.syncScamList(this, false, null);
+        }
     }
 
     @Override

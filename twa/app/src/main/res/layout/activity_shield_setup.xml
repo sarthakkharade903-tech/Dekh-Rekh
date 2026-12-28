@@ -50,6 +50,49 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Master 1-Tap Pause Switch -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_shield_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/txtShieldMasterTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Live Background Shield: ACTIVE"
+                    android:textColor="@color/shield_ok_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtShieldMasterDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Pause anytime at night or between demos without deleting your pairing code or permissions."
+                    android:textColor="@color/shield_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchLiveShield"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:checked="true" />
+        </LinearLayout>
+
         <!-- Step 1: 6-Digit Pairing Code -->
         <LinearLayout
             android:layout_width="match_parent"

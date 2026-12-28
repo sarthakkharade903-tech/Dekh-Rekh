@@ -12,6 +12,7 @@ class UnityNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        if (ShieldConfig.isShieldPaused(applicationContext)) return
 
         val pkg = sbn.packageName ?: return
         if (pkg == packageName) return

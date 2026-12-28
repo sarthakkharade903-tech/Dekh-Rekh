@@ -7,6 +7,11 @@ import android.telecom.CallScreeningService
 class UnityCallScreeningService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
+        if (ShieldConfig.isShieldPaused(applicationContext)) {
+            respondToCall(callDetails, CallResponse.Builder().build())
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             callDetails.callDirection != Call.Details.DIRECTION_INCOMING
         ) {
@@ -57,11 +62,11 @@ class UnityCallScreeningService : CallScreeningService() {
             val riskLevel = effectiveMatch?.riskLevel ?: seriesFlag!!.second
             val displayCaller = if (!callerName.isNullOrBlank()) "$callerName ($rawNumber)" else rawNumber
 
-            ShieldAlertNotifier.showThreatAlert(
+            ShieldAlertNotifier.showScamCallWarning(
                 context = applicationContext,
-                title = "Suspicious Incoming Call: $displayCaller",
-                body = "$category — Do NOT share OTP, UPI PIN, or install remote-access apps.",
-                threatId = null,
+                callerDisplay = displayCaller,
+                category = category,
+                riskLevel = riskLevel,
             )
 
             ShieldApiClient.ingestCall(

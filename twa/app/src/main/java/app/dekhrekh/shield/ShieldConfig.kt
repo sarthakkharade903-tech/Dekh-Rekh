@@ -29,6 +29,7 @@ object ShieldConfig {
     private const val KEY_SCAM_COUNT = "scam_count"
     private const val KEY_ALERTS_SENT = "alerts_sent"
     private const val KEY_CALLS_SCREENED = "calls_screened"
+    private const val KEY_SHIELD_PAUSED = "shield_paused"
 
     private const val SCAM_CACHE_TTL_MS = 2 * 60 * 1000L
 
@@ -39,6 +40,15 @@ object ShieldConfig {
     @JvmStatic
     fun getPairingCode(context: Context): String {
         return prefs(context).getString(KEY_PAIRING_CODE, "")?.trim().orEmpty()
+    }
+
+    @JvmStatic
+    fun isShieldPaused(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_SHIELD_PAUSED, false)
+    }
+
+    fun setShieldPaused(context: Context, paused: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHIELD_PAUSED, paused).apply()
     }
 
     fun isPaired(context: Context): Boolean {
