@@ -50,6 +50,21 @@ const DRAWER_EXTRA_LABELS = {
     hi: "यह केवल आपको दिखता है। जब तक आप स्वयं साझा नहीं करते, परिवार के सदस्य इस अंश या इसकी फ़ाइलों को नहीं देख सकते।",
     mr: "हे फक्त तुम्हालाच दिसते. तुम्ही स्वतः शेअर केल्याशिवाय कुटुंबातील सदस्य हा मजकूर किंवा यातील फाइल्स पाहू शकत नाहीत.",
   },
+  privateNoteHeading: {
+    en: "Your Private Note",
+    hi: "आपका निजी नोट",
+    mr: "तुमची खाजगी नोंद",
+  },
+  privateNotePlaceholder: {
+    en: "Add a private personal note (only you can see this)...",
+    hi: "निजी व्यक्तिगत नोट लिखें (केवल आपको दिखेगा)...",
+    mr: "खाजगी वैयक्तिक नोंद जोडा (फक्त तुम्हालाच दिसेल)...",
+  },
+  privateSaveNoteBtn: {
+    en: "Save Private Note",
+    hi: "निजी नोट सहेजें",
+    mr: "खाजगी नोंद जतन करा",
+  },
   callPrefix: { en: "Call", hi: "कॉल करें:", mr: "कॉल करा:" },
   deleteAria: {
     en: "Delete item and stored files permanently",
@@ -131,8 +146,25 @@ export function ThreatInspectionDrawer() {
       ? ownerMember.phone.trim()
       : null;
 
-  const quickNotes =
-    threat.source === "qr"
+  const quickNotes = threat.isPrivate
+    ? language === "hi"
+      ? [
+          "जांच लिया — सुरक्षित व्यक्तिगत रिकॉर्ड",
+          "केवल मेरे संदर्भ के लिए रखें",
+          "कोई कार्रवाई आवश्यक नहीं",
+        ]
+      : language === "mr"
+        ? [
+            "तपासले — सुरक्षित वैयक्तिक नोंद",
+            "फक्त माझ्या संदर्भासाठी ठेवा",
+            "कोणत्याही कृतीची गरज नाही",
+          ]
+        : [
+            "Checked — personal safe record",
+            "Keep for my private reference",
+            "No action needed",
+          ]
+    : threat.source === "qr"
       ? language === "hi"
         ? [
             "यह QR स्कैन न करें और UPI PIN न डालें — मैं देख रहा हूँ",
@@ -446,9 +478,17 @@ export function ThreatInspectionDrawer() {
           </section>
 
           {threat.familyNote && (
-            <div className="rounded-2xl border border-indigo-200 bg-indigo-tint p-4 text-sm text-indigo-brand">
+            <div
+              className={`rounded-2xl border p-4 text-sm ${
+                threat.isPrivate
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                  : "border-indigo-200 bg-indigo-tint text-indigo-brand"
+              }`}
+            >
               <div className="text-xs font-bold uppercase tracking-wider">
-                {pickText(UI_COPY.drawerFamilyNoteHeading, language)}
+                {threat.isPrivate
+                  ? pickText(DRAWER_EXTRA_LABELS.privateNoteHeading, language)
+                  : pickText(UI_COPY.drawerFamilyNoteHeading, language)}
               </div>
               <p className="mt-1">{threat.familyNote}</p>
             </div>
@@ -473,11 +513,15 @@ export function ThreatInspectionDrawer() {
             type="text"
             value={familyNote}
             onChange={(e) => setFamilyNote(e.target.value)}
-            placeholder={pickText(UI_COPY.drawerNotePlaceholder, language)}
+            placeholder={
+              threat.isPrivate
+                ? pickText(DRAWER_EXTRA_LABELS.privateNotePlaceholder, language)
+                : pickText(UI_COPY.drawerNotePlaceholder, language)
+            }
             className="w-full rounded-xl border border-border-warm bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-indigo-brand focus:outline-none"
           />
           <div className="flex flex-wrap gap-2">
-            {memberPhone && (
+            {memberPhone && !threat.isPrivate && (
               <a
                 href={`tel:${memberPhone.replace(/\s+/g, "")}`}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
@@ -504,7 +548,11 @@ export function ThreatInspectionDrawer() {
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-brand px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-indigo-soft disabled:opacity-60"
             >
               <UserCheck className="h-4 w-4" />
-              <span>{pickText(UI_COPY.drawerAcknowledgeBtn, language)}</span>
+              <span>
+                {threat.isPrivate
+                  ? pickText(DRAWER_EXTRA_LABELS.privateSaveNoteBtn, language)
+                  : pickText(UI_COPY.drawerAcknowledgeBtn, language)}
+              </span>
             </button>
             <button
               type="button"

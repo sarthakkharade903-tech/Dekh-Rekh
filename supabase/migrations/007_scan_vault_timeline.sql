@@ -67,7 +67,8 @@ values (
 )
 on conflict (id) do update
   set public = false,
-      file_size_limit = 8388608;
+      file_size_limit = 8388608,
+      allowed_mime_types = excluded.allowed_mime_types;
 
 -- Owner-only Storage object RLS policies (paths stored under "<user_id>/<file>")
 drop policy if exists "scan_vault_select_own" on storage.objects;

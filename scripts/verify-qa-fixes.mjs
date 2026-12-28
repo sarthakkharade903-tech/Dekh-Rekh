@@ -179,6 +179,16 @@ check("BUG 9: Private Safe Vault UI & API routes enforce owner-only privacy", ()
     migration007.includes("coalesce(is_private, false) = false"),
     "RLS migration 007 must isolate is_private rows"
   );
+  assert.ok(
+    migration007.includes("allowed_mime_types = excluded.allowed_mime_types"),
+    "migration 007 must enforce allowed_mime_types on bucket conflict update"
+  );
+  assert.ok(
+    drawer.includes("privateNotePlaceholder") &&
+      drawer.includes("privateSaveNoteBtn") &&
+      drawer.includes("privateNoteHeading"),
+    "drawer footer must use private personal wording instead of family-sharing wording for isPrivate items"
+  );
 });
 
 // BUG 10: Strict UPI amount validation (no parseFloat garbage coercion)
