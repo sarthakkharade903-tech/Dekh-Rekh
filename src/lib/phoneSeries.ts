@@ -191,3 +191,31 @@ export function analyzePhoneFormatAndSeries(
       "Inspect full context before answering or sharing any personal details. Legitimate entities never ask for remote apps or OTPs.",
   };
 }
+
+export function buildPhoneMatchCandidates(rawInput: string): string[] {
+  const trimmed = rawInput.trim();
+  const series = analyzePhoneFormatAndSeries(trimmed);
+  const last10 =
+    series.digitsOnly.length >= 10 ? series.digitsOnly.slice(-10) : null;
+  const canonical =
+    series.kind === "10-digit-mobile"
+      ? series.normalizedDisplay
+      : series.e164Candidate || trimmed;
+
+  return Array.from(
+    new Set(
+      [
+        canonical,
+        trimmed,
+        series.e164Candidate,
+        ...(last10
+          ? [
+              last10,
+              `+91${last10}`,
+              `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`,
+            ]
+          : []),
+      ].filter((val): val is string => Boolean(val && val.trim()))
+    )
+  );
+}
