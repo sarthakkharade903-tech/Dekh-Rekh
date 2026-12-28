@@ -112,6 +112,31 @@ const SHORTENER_HOSTS = new Set([
   "tiny.cc",
 ]);
 
+/**
+ * Reads a single query parameter without turning unencoded `+` into a space
+ * (unlike URLSearchParams, which treats `+` as form-urlencoded whitespace).
+ * This keeps values like `am=+50` intact so strict numeric validation rejects them.
+ */
+export function getRawUpiQueryParam(
+  query: string,
+  key: string
+): string | undefined {
+  const lowerKey = key.toLowerCase();
+  for (const part of query.split("&")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const rawKey = part.slice(0, eqIdx).trim().toLowerCase();
+    if (rawKey !== lowerKey) continue;
+    const rawVal = part.slice(eqIdx + 1);
+    try {
+      return decodeURIComponent(rawVal).trim() || undefined;
+    } catch {
+      return rawVal.trim() || undefined;
+    }
+  }
+  return undefined;
+}
+
 export function extractLocalUpiPreview(rawInput: string): UpiPreviewFields | null {
   const match = rawInput.match(/upi:\/\/pay\?[^\s<>"')\]}]+/i);
   if (!match) return null;
@@ -121,7 +146,7 @@ export function extractLocalUpiPreview(rawInput: string): UpiPreviewFields | nul
     return {
       pa: params.get("pa")?.trim() || undefined,
       pn: params.get("pn")?.trim() || undefined,
-      am: params.get("am")?.trim() || undefined,
+      am: getRawUpiQueryParam(query, "am"),
       cu: params.get("cu")?.trim() || undefined,
       tn: params.get("tn")?.trim() || undefined,
       mc: params.get("mc")?.trim() || undefined,

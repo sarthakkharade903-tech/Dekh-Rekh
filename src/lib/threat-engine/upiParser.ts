@@ -1,5 +1,5 @@
 import type { UpiDetails } from "@/lib/threat-engine/types";
-import { parseUpiAmount } from "@/lib/upiPreview";
+import { getRawUpiQueryParam, parseUpiAmount } from "@/lib/upiPreview";
 
 const UPI_URI_REGEX = /upi:\/\/(pay|mandate|collect)\?[^\s<>"')\]}]+/gi;
 
@@ -56,7 +56,7 @@ export function parseUpiLinks(input: string): UpiDetails[] {
       const params = new URLSearchParams(queryPart);
       const pa = params.get("pa")?.trim() || undefined;
       const pn = params.get("pn")?.trim() || undefined;
-      const am = params.get("am")?.trim() || undefined;
+      const am = getRawUpiQueryParam(queryPart, "am");
       const cu = params.get("cu")?.trim() || undefined;
       const tn = params.get("tn")?.trim() || undefined;
       const mc = params.get("mc")?.trim() || undefined;

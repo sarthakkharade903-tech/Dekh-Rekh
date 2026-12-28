@@ -26,7 +26,7 @@ registerHooks({
   },
 });
 
-const { parseUpiAmount } = await import("@/lib/upiPreview");
+const { extractLocalUpiPreview, parseUpiAmount } = await import("@/lib/upiPreview");
 const { parseUpiLinks } = await import("@/lib/threat-engine/upiParser");
 const { analyzePhoneFormatAndSeries } = await import("@/lib/phoneSeries");
 const { normalizePhoneDigits } = await import("@/lib/threat-engine/extractors");
@@ -203,6 +203,39 @@ check("BUG 10: parseUpiAmount & parseUpiLinks handle invalid/zero/negative/decim
   assert.equal(parseUpiAmount("0.00", "INR").status, "zero");
   assert.equal(parseUpiAmount("99.5", "INR").status, "positive");
   assert.equal(parseUpiAmount("99.50", "INR").value, 99.5);
+
+  // Full URI extraction tests (including unencoded +50 and encoded %2B50)
+  const uriCases = [
+    { raw: "am=+50", expectStatus: "invalid", expectAm: "+50" },
+    { raw: "am=%2B50", expectStatus: "invalid", expectAm: "+50" },
+    { raw: "am=50", expectStatus: "positive", expectAm: "50", expectVal: 50 },
+    { raw: "am=50.25", expectStatus: "positive", expectAm: "50.25", expectVal: 50.25 },
+    { raw: "am=-50", expectStatus: "invalid", expectAm: "-50" },
+    { raw: "am=100abc", expectStatus: "invalid", expectAm: "100abc" },
+  ];
+  for (const tc of uriCases) {
+    const uri = `upi://pay?pa=shop@okaxis&pn=Reward+Desk&${tc.raw}&cu=INR`;
+    const preview = extractLocalUpiPreview(uri);
+    assert.ok(preview, `preview missing for ${tc.raw}`);
+    assert.equal(preview.pn, "Reward Desk", `normal URLSearchParams decoding must remain intact for ${tc.raw}`);
+    assert.equal(preview.am, tc.expectAm, `preview.am mismatch for ${tc.raw}`);
+    const parsedPreview = parseUpiAmount(preview.am, preview.cu);
+    assert.equal(parsedPreview.status, tc.expectStatus, `preview status mismatch for ${tc.raw}`);
+    if (tc.expectVal !== undefined) {
+      assert.equal(parsedPreview.value, tc.expectVal, `preview value mismatch for ${tc.raw}`);
+    }
+
+    const links = parseUpiLinks(uri);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].am, tc.expectAm, `parseUpiLinks am mismatch for ${tc.raw}`);
+    const flagsJoined = links[0].flags.join(" | ");
+    if (tc.expectStatus === "invalid") {
+      assert.ok(!flagsJoined.includes("Pre-filled debit amount"), `${tc.raw} must NOT emit definite debit flag`);
+      assert.ok(flagsJoined.includes("Invalid or malformed UPI amount"), `${tc.raw} must emit malformed amount warning`);
+    } else {
+      assert.ok(flagsJoined.includes("Pre-filled debit amount"), `${tc.raw} must emit debit amount flag`);
+    }
+  }
 });
 
 // BUG 11: +1 caller number recognized as North America, never Indian banking/toll-free
