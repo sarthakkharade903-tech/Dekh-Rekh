@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { hasActiveFamilyRecipients } from "@/lib/familySharing";
 import { createClient } from "@/lib/supabase/client";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import {
@@ -758,10 +759,13 @@ export function UnityVaultProvider({
         }
         await refreshWorkspace();
         const pushed = data.pushSummary?.sent ?? 0;
+        const hasRecipients = hasActiveFamilyRecipients(members);
         showToast(
           pushed > 0
             ? `Shared with family (${pushed} alert pop-up${pushed === 1 ? "" : "s"} sent)!`
-            : "Shared in your Family Circle feed for verification."
+            : hasRecipients
+              ? "Shared in your Family Circle feed for verification."
+              : "Saved to your timeline. Link a family member in Family Circle to share alerts."
         );
         return data.threatId ?? result.threatId ?? null;
       } catch {
@@ -769,7 +773,7 @@ export function UnityVaultProvider({
         return null;
       }
     },
-    [refreshWorkspace, showToast]
+    [members, refreshWorkspace, showToast]
   );
 
   const acceptFamilyInvite = useCallback(

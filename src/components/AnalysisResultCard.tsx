@@ -23,6 +23,12 @@ import { RiskBadge } from "@/components/RiskBadge";
 import { useUnityVault } from "@/components/UnityVaultProvider";
 import { VaultMediaList } from "@/components/VaultMediaList";
 import { pickText } from "@/data/translations";
+import {
+  hasActiveFamilyRecipients,
+  SAVED_ONLY_NO_FAMILY_BTN,
+  SAVED_WITHOUT_FAMILY_BADGE,
+  SHARED_WITH_FAMILY_BADGE,
+} from "@/lib/familySharing";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import { isUnknownCallerRecord } from "@/lib/unknownCaller";
 import { parseUpiAmount } from "@/lib/upiPreview";
@@ -110,6 +116,7 @@ export function AnalysisResultCard({
 }) {
   const {
     language,
+    members,
     openThreatDrawer,
     openHelpline,
     shareThreatWithFamily,
@@ -125,6 +132,7 @@ export function AnalysisResultCard({
 
   const isFlagged = result.decision === "flagged_threat";
   const isUnknown = isUnknownCallerRecord(result);
+  const hasFamilyRecipient = hasActiveFamilyRecipients(members);
   const isHighOrCritical = isFlagged && result.riskScore >= 65;
   const isLocalSkip =
     result.decision === "local_benign_skipped_ai" ||
@@ -143,11 +151,9 @@ export function AnalysisResultCard({
 
   const decisionBadge = isUnknown
     ? explicitlyShared
-      ? {
-          en: "Saved & Shared With Family Circle",
-          hi: "सहेजा गया व परिवार के साथ साझा",
-          mr: "जतन केले व कुटुंबासोबत शेअर केले",
-        }
+      ? hasFamilyRecipient
+        ? SHARED_WITH_FAMILY_BADGE
+        : SAVED_WITHOUT_FAMILY_BADGE
       : {
           en: "Unknown Caller • Kept Private (No Family Alert)",
           hi: "अज्ञात कॉलर • निजी रखा गया (परिवार को अलर्ट नहीं)",
@@ -172,11 +178,9 @@ export function AnalysisResultCard({
                 hi: "आपके निजी वॉल्ट टाइमलाइन में सुरक्षित सहेजा गया",
                 mr: "तुमच्या खाजगी वॉल्ट टाइमलाइनमध्ये जतन केले",
               }
-            : {
-                en: "Saved & Shared With Family Circle",
-                hi: "सहेजा गया व परिवार के साथ साझा",
-                mr: "जतन केले व कुटुंबासोबत शेअर केले",
-              }
+            : hasFamilyRecipient
+              ? SHARED_WITH_FAMILY_BADGE
+              : SAVED_WITHOUT_FAMILY_BADGE
           : {
               en: "Analyzed Low Risk • Not Saved",
               hi: "कम जोखिम • निजी रखा गया",
@@ -607,7 +611,9 @@ export function AnalysisResultCard({
               {sharing
                 ? pickText(RESULT_LABELS.sharing, language)
                 : explicitlyShared
-                  ? pickText(RESULT_LABELS.sharedFamily, language)
+                  ? hasFamilyRecipient
+                    ? pickText(RESULT_LABELS.sharedFamily, language)
+                    : pickText(SAVED_ONLY_NO_FAMILY_BTN, language)
                   : language === "hi"
                     ? "परिवार से जांच कराएं"
                     : language === "mr"
