@@ -11,6 +11,7 @@ import {
   Database,
   ExternalLink,
   Headset,
+  HelpCircle,
   Lock,
   Phone,
   Share2,
@@ -23,6 +24,7 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import { VaultMediaList } from "@/components/VaultMediaList";
 import { pickText } from "@/data/translations";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
+import { isUnknownCallerRecord } from "@/lib/unknownCaller";
 import { parseUpiAmount } from "@/lib/upiPreview";
 
 const RESULT_LABELS = {
@@ -122,6 +124,7 @@ export function AnalysisResultCard({
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const isFlagged = result.decision === "flagged_threat";
+  const isUnknown = isUnknownCallerRecord(result);
   const isHighOrCritical = isFlagged && result.riskScore >= 65;
   const isLocalSkip =
     result.decision === "local_benign_skipped_ai" ||
@@ -130,14 +133,27 @@ export function AnalysisResultCard({
   const effectiveThreatId = sharedThreatId ?? result.threatId;
   const dynamicQuestions = result.followUpQuestions?.[language] ?? [];
 
-  const borderStyle = isFlagged
-    ? isHighOrCritical
-      ? "border-red-300 bg-red-50/55"
-      : "border-saffron-brand bg-saffron-tint/40"
-    : "border-emerald-300 bg-emerald-50/55";
+  const borderStyle = isUnknown
+    ? "border-slate-300 bg-slate-50/75"
+    : isFlagged
+      ? isHighOrCritical
+        ? "border-red-300 bg-red-50/55"
+        : "border-saffron-brand bg-saffron-tint/40"
+      : "border-emerald-300 bg-emerald-50/55";
 
-  const decisionBadge =
-    result.decision === "whitelist_safe"
+  const decisionBadge = isUnknown
+    ? explicitlyShared
+      ? {
+          en: "Saved & Shared With Family Circle",
+          hi: "सहेजा गया व परिवार के साथ साझा",
+          mr: "जतन केले व कुटुंबासोबत शेअर केले",
+        }
+      : {
+          en: "Unknown Caller • Kept Private (No Family Alert)",
+          hi: "अज्ञात कॉलर • निजी रखा गया (परिवार को अलर्ट नहीं)",
+          mr: "अनोळखी कॉलर • खाजगी ठेवले (कुटुंबाला अलर्ट नाही)",
+        }
+    : result.decision === "whitelist_safe"
       ? {
           en: "Trusted Whitelist • Kept Private",
           hi: "भरोसेमंद सूची • निजी व सुरक्षित",
@@ -176,6 +192,7 @@ export function AnalysisResultCard({
       portalSource: result.source,
       threatTitle: pickText(result.title, language),
       threatSnippet: result.redactedSnippet,
+      isUnknownCaller: isUnknown,
       initialQuestion,
       preferredMode,
       localizedFollowUps: result.followUpQuestions,
@@ -199,7 +216,9 @@ export function AnalysisResultCard({
 
     const summary = [
       `Dekh-Rekh Safety Check: ${safeTitle}`,
-      `Risk Score: ${result.riskScore}/100 (${result.riskLevel.toUpperCase()})`,
+      isUnknown
+        ? "Status: UNKNOWN (Insufficient Evidence)"
+        : `Risk Score: ${result.riskScore}/100 (${result.riskLevel.toUpperCase()})`,
       "",
       safeExplanation,
       signalsText ? `\n${pickText(RESULT_LABELS.detectedSignals, language)}:\n${signalsText}` : "",
@@ -223,9 +242,15 @@ export function AnalysisResultCard({
       {/* Header Summary */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <RiskBadge level={result.riskLevel} score={result.riskScore} />
+          <RiskBadge
+            level={result.riskLevel}
+            score={result.riskScore}
+            unknown={isUnknown}
+          />
           <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-xs font-bold text-indigo-brand shadow-2xs">
-            {isLocalSkip ? (
+            {isUnknown ? (
+              <Lock className="h-3 w-3 text-slate-600" />
+            ) : isLocalSkip ? (
               <Lock className="h-3 w-3 text-emerald-700" />
             ) : (
               <Cpu className="h-3 w-3 text-saffron-brand" />
@@ -239,7 +264,9 @@ export function AnalysisResultCard({
           )}
         </div>
         <h3 className="flex items-center gap-2 text-lg font-extrabold text-ink sm:text-xl">
-          {isFlagged ? (
+          {isUnknown ? (
+            <HelpCircle className="h-5 w-5 shrink-0 text-slate-600" />
+          ) : isFlagged ? (
             <ShieldAlert className="h-5 w-5 shrink-0 text-red-600" />
           ) : (
             <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-700" />

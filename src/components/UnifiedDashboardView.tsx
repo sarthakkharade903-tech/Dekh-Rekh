@@ -35,6 +35,10 @@ import {
   UI_COPY,
 } from "@/data/translations";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
+import {
+  isUnknownCallerRecord,
+  UNKNOWN_PRIVATE_BADGE,
+} from "@/lib/unknownCaller";
 import type { ThreatSource } from "@/types/unityvault";
 
 function getLocalDateKey(dateInput: Date | string): string {
@@ -837,26 +841,32 @@ export function UnifiedDashboardView() {
           </div>
         ) : (
           <div className="space-y-3">
-            {visibleThreats.map((item) => (
+            {visibleThreats.map((item) => {
+              const isUnknown = isUnknownCallerRecord(item);
+              return (
               <article
                 key={item.id}
                 onClick={() => openThreatDrawer(item.id)}
                 className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white p-5 shadow-2xs transition-all hover:shadow-md ${
-                  item.isPrivate
-                    ? "border-emerald-200 hover:border-emerald-400"
-                    : "border-border-warm hover:border-saffron-brand"
+                  isUnknown
+                    ? "border-slate-300 hover:border-slate-500"
+                    : item.isPrivate
+                      ? "border-emerald-200 hover:border-emerald-400"
+                      : "border-border-warm hover:border-saffron-brand"
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`absolute inset-y-0 left-0 w-1.5 ${
-                    item.isPrivate || item.riskScore < 20
-                      ? "bg-emerald-500"
-                      : item.riskScore >= 85
-                        ? "bg-red-600"
-                        : item.riskScore >= 65
-                          ? "bg-orange-500"
-                          : "bg-saffron-brand"
+                    isUnknown
+                      ? "bg-slate-400"
+                      : item.isPrivate || item.riskScore < 20
+                        ? "bg-emerald-500"
+                        : item.riskScore >= 85
+                          ? "bg-red-600"
+                          : item.riskScore >= 65
+                            ? "bg-orange-500"
+                            : "bg-saffron-brand"
                   }`}
                 />
 
@@ -866,8 +876,17 @@ export function UnifiedDashboardView() {
                       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-subtle text-indigo-brand">
                         <SourceIcon source={item.source} className="h-4 w-4" />
                       </span>
-                      <RiskBadge level={item.riskLevel} score={item.riskScore} />
-                      {item.isPrivate ? (
+                      <RiskBadge
+                        level={item.riskLevel}
+                        score={item.riskScore}
+                        unknown={isUnknown}
+                      />
+                      {isUnknown ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                          <Lock className="h-3 w-3" />
+                          <span>{pickText(UNKNOWN_PRIVATE_BADGE, language)}</span>
+                        </span>
+                      ) : item.isPrivate ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
                           <Lock className="h-3 w-3" />
                           <span>
@@ -934,7 +953,8 @@ export function UnifiedDashboardView() {
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

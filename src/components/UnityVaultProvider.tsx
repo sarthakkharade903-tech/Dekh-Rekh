@@ -49,6 +49,7 @@ export interface HelplineContextData {
   portalSource?: ThreatSource | "general";
   threatTitle?: string;
   threatSnippet?: string;
+  isUnknownCaller?: boolean;
   initialQuestion?: string;
   preferredMode?: "call" | "chat";
   localizedFollowUps?: {

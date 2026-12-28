@@ -30,8 +30,15 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import {
   HELPLINE_SAMPLE_SCRIPT,
   LANGUAGE_LABELS,
+  pickText,
   VOICE_HELPLINE_COPY,
 } from "@/data/translations";
+import {
+  buildAskSafetyBotPrompt,
+  buildUnknownCallerContent,
+  isUnknownCallerRecord,
+  UNKNOWN_CALLER_LABEL,
+} from "@/lib/unknownCaller";
 import type {
   Language,
   RiskLevel,
@@ -68,6 +75,7 @@ interface CallFocus {
   portalSource: ThreatSource | "general";
   threatTitle?: string;
   threatSnippet?: string;
+  isUnknownCaller?: boolean;
 }
 
 type CompanionTab = "companion" | "timeline";
@@ -232,6 +240,7 @@ export function SafetyHelplineWorkspace({
               portalSource: helplineContext.portalSource ?? "general",
               threatTitle: helplineContext.threatTitle,
               threatSnippet: helplineContext.threatSnippet,
+              isUnknownCaller: helplineContext.isUnknownCaller,
             }
           : null,
     [manualCallFocusState, modeKey, helplineContext]
@@ -926,6 +935,11 @@ export function SafetyHelplineWorkspace({
         if (targetTid) {
           params.set("threatId", targetTid);
         }
+        const targetUnknown =
+          activeFocus?.isUnknownCaller ?? helplineContext?.isUnknownCaller;
+        if (targetUnknown !== undefined) {
+          params.set("isUnknownCaller", String(targetUnknown));
+        }
         const res = await fetch(`/api/safety-bot?${params.toString()}`, {
           cache: "no-store",
         });
@@ -983,7 +997,14 @@ export function SafetyHelplineWorkspace({
     return () => {
       active = false;
     };
-  }, [isVisible, activeFocus?.threatId, helplineContext?.threatId, language]);
+  }, [
+    isVisible,
+    activeFocus?.threatId,
+    helplineContext?.threatId,
+    activeFocus?.isUnknownCaller,
+    helplineContext?.isUnknownCaller,
+    language,
+  ]);
 
   useEffect(() => {
     if (!isVisible || activeTab !== "companion") {
@@ -1054,6 +1075,7 @@ export function SafetyHelplineWorkspace({
             threatId: resolvedFocus?.threatId ?? null,
             threatTitle: resolvedFocus?.threatTitle,
             threatSnippet: resolvedFocus?.threatSnippet,
+            isUnknownCaller: resolvedFocus?.isUnknownCaller,
             includeTts: wantsSarvam,
             stream: true,
             voicePace,
@@ -1160,6 +1182,8 @@ export function SafetyHelplineWorkspace({
           fd.append("threatTitle", activeFocus.threatTitle);
         if (activeFocus?.threatSnippet)
           fd.append("threatSnippet", activeFocus.threatSnippet);
+        if (activeFocus?.isUnknownCaller !== undefined)
+          fd.append("isUnknownCaller", String(activeFocus.isUnknownCaller));
         if (wantsSarvam) {
           fd.append("includeTts", "true");
           fd.append("voicePace", String(voicePace));
@@ -1396,19 +1420,24 @@ export function SafetyHelplineWorkspace({
   const handleSelectAlertContext = (entry: PortalTimelineEntry) => {
     setShowContextMenu(false);
     setActiveTab("companion");
+    const isUnknown = isUnknownCallerRecord({
+      scamCategory: entry.category,
+      title: entry.title,
+    });
     const focusObj: CallFocus = {
       threatId: entry.id,
       portalSource: entry.portal,
       threatTitle: entry.title,
       threatSnippet: entry.snippet,
+      isUnknownCaller: isUnknown,
     };
     setSelectedCallFocus(focusObj);
-    const question =
-      language === "hi"
-        ? `इस अलर्ट "${entry.title}" के बारे में मुझे बताएं — क्या यह सुरक्षित है या मुझे सावधान रहना चाहिए?`
-        : language === "mr"
-          ? `या अलर्टबद्दल "${entry.title}" मला थोडक्यात सांगा — हे सुरक्षित आहे का आणि मी काय करावे?`
-          : `Explain "${entry.title}" briefly — why was it flagged and what should I do next?`;
+    const question = buildAskSafetyBotPrompt({
+      titleText: entry.title,
+      language,
+      isUnknown,
+      mode: "timeline",
+    });
     void sendQuestion(question, focusObj, { speakReply: autoSpeakCall });
   };
 
@@ -1446,13 +1475,15 @@ export function SafetyHelplineWorkspace({
         ? activeScanFollowUps
         : apiSuggestedPrompts.length > 0
           ? apiSuggestedPrompts
-          : activeFocus?.threatTitle
-            ? [
-                `Is "${activeFocus.threatTitle}" safe or dangerous?`,
-                "How do I verify this officially without tapping links?",
-                "What if someone in my family already replied?",
-              ]
-            : vCopy.elderlyStarters;
+          : activeFocus?.isUnknownCaller
+            ? buildUnknownCallerContent().followUpQuestions[language]
+            : activeFocus?.threatTitle
+              ? [
+                  `Is "${activeFocus.threatTitle}" safe or dangerous?`,
+                  "How do I verify this officially without tapping links?",
+                  "What if someone in my family already replied?",
+                ]
+              : vCopy.elderlyStarters;
 
   const promptSectionLabel =
     chatFollowUps && chatFollowUps.length > 0
@@ -2206,7 +2237,12 @@ export function SafetyHelplineWorkspace({
               No threats recorded across Message, QR, Call, or Email portals yet.
             </div>
           ) : (
-            portalTimeline.map((entry) => (
+            portalTimeline.map((entry) => {
+              const isUnknown = isUnknownCallerRecord({
+                scamCategory: entry.category,
+                title: entry.title,
+              });
+              return (
               <div
                 key={entry.id}
                 className="space-y-2 rounded-2xl border border-border-warm bg-surface p-4 shadow-2xs"
@@ -2216,8 +2252,18 @@ export function SafetyHelplineWorkspace({
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-subtle text-indigo-brand">
                       <SourceIcon source={entry.portal} className="h-3.5 w-3.5" />
                     </span>
-                    <RiskBadge level={entry.riskLevel} score={entry.riskScore} />
-                    <StatusPill status={entry.status} />
+                    <RiskBadge
+                      level={entry.riskLevel}
+                      score={entry.riskScore}
+                      unknown={isUnknown}
+                    />
+                    {isUnknown ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        {pickText(UNKNOWN_CALLER_LABEL, language)}
+                      </span>
+                    ) : (
+                      <StatusPill status={entry.status} />
+                    )}
                   </div>
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-muted">
                     <Clock className="h-3 w-3" />
@@ -2255,7 +2301,8 @@ export function SafetyHelplineWorkspace({
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

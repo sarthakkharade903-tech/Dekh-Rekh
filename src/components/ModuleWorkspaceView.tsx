@@ -40,6 +40,10 @@ import {
 } from "@/data/translations";
 import { decodeQrFromImageFile } from "@/lib/qrImageDecode";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
+import {
+  isUnknownCallerRecord,
+  UNKNOWN_PRIVATE_BADGE,
+} from "@/lib/unknownCaller";
 import { extractLocalQrTarget, parseUpiAmount } from "@/lib/upiPreview";
 import type { ModuleSlug } from "@/types/unityvault";
 
@@ -960,19 +964,32 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
               above to verify!
             </div>
           ) : (
-            moduleThreats.map((item) => (
+            moduleThreats.map((item) => {
+              const isUnknown = isUnknownCallerRecord(item);
+              return (
               <div
                 key={item.id}
                 className="flex flex-col justify-between gap-3 rounded-2xl border border-border-warm bg-surface p-4 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <RiskBadge level={item.riskLevel} score={item.riskScore} />
-                    {item.isPrivate && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                    <RiskBadge
+                      level={item.riskLevel}
+                      score={item.riskScore}
+                      unknown={isUnknown}
+                    />
+                    {isUnknown ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
                         <Lock className="h-3 w-3" />
-                        {pickText(UI_COPY.privateSafeBadge, language)}
+                        {pickText(UNKNOWN_PRIVATE_BADGE, language)}
                       </span>
+                    ) : (
+                      item.isPrivate && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          <Lock className="h-3 w-3" />
+                          {pickText(UI_COPY.privateSafeBadge, language)}
+                        </span>
+                      )
                     )}
                     <span className="text-xs text-ink-muted">
                       {formatRelativeTime(item.createdAt, language)}
@@ -1007,7 +1024,8 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>

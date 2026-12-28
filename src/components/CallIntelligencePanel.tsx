@@ -19,6 +19,7 @@ import type { AnalyzePayload } from "@/components/UnityVaultProvider";
 import { MODULE_WORKSPACE_COPY, pickText, UI_COPY } from "@/data/translations";
 import { analyzePhoneFormatAndSeries } from "@/lib/phoneSeries";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
+import { isUnknownCallerRecord } from "@/lib/unknownCaller";
 import type { Language, ScamNumberRecord } from "@/types/unityvault";
 
 const TEST_CALL_SAMPLES = [
@@ -246,41 +247,49 @@ export function CallIntelligencePanel({
               </button>
             </div>
 
-            {latestResult && latestResult.source === "call" && (
-              <div
-                className={`space-y-1.5 rounded-2xl border p-3.5 text-xs ${
-                  latestResult.riskScore >= 65
-                    ? "border-red-300 bg-red-50 text-red-950"
-                    : latestResult.riskScore >= 35
-                      ? "border-saffron-brand bg-saffron-tint/65 text-amber-950"
-                      : "border-emerald-300 bg-emerald-50 text-emerald-950"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <RiskBadge
-                      level={latestResult.riskLevel}
-                      score={latestResult.riskScore}
-                    />
-                    <span className="font-extrabold">
-                      {pickText(latestResult.title, language)}
-                    </span>
+            {latestResult &&
+              latestResult.source === "call" &&
+              (() => {
+                const isUnknown = isUnknownCallerRecord(latestResult);
+                return (
+                  <div
+                    className={`space-y-1.5 rounded-2xl border p-3.5 text-xs ${
+                      isUnknown
+                        ? "border-slate-300 bg-slate-50 text-slate-900"
+                        : latestResult.riskScore >= 65
+                          ? "border-red-300 bg-red-50 text-red-950"
+                          : latestResult.riskScore >= 35
+                            ? "border-saffron-brand bg-saffron-tint/65 text-amber-950"
+                            : "border-emerald-300 bg-emerald-50 text-emerald-950"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <RiskBadge
+                          level={latestResult.riskLevel}
+                          score={latestResult.riskScore}
+                          unknown={isUnknown}
+                        />
+                        <span className="font-extrabold">
+                          {pickText(latestResult.title, language)}
+                        </span>
+                      </div>
+                      {onScrollToResult && (
+                        <button
+                          type="button"
+                          onClick={onScrollToResult}
+                          className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-indigo-brand hover:bg-white"
+                        >
+                          Full Report ↓
+                        </button>
+                      )}
+                    </div>
+                    <p className="line-clamp-2 opacity-90">
+                      {pickText(latestResult.explanation, language)}
+                    </p>
                   </div>
-                  {onScrollToResult && (
-                    <button
-                      type="button"
-                      onClick={onScrollToResult}
-                      className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-indigo-brand hover:bg-white"
-                    >
-                      Full Report ↓
-                    </button>
-                  )}
-                </div>
-                <p className="line-clamp-2 opacity-90">
-                  {pickText(latestResult.explanation, language)}
-                </p>
-              </div>
-            )}
+                );
+              })()}
 
             {phoneInput.trim() && (
               <div className="flex flex-wrap items-center justify-between gap-2">

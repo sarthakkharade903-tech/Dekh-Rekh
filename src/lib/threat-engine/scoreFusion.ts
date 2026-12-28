@@ -66,12 +66,13 @@ export function fuseRiskSignals(params: {
   rules: RuleEngineResult;
   intel: ThreatIntelResult;
   ai: Stage4Verdict;
+  bareUnknownPhone?: boolean;
 }): {
   finalScore: number;
   riskLevel: RiskLevel;
   mergedSignals: LocalizedText[];
 } {
-  const { rules, intel, ai } = params;
+  const { rules, intel, ai, bareUnknownPhone = false } = params;
 
   const buckets = new Set<SignalBucket>();
   for (const hit of rules.hits) {
@@ -105,10 +106,21 @@ export function fuseRiskSignals(params: {
     blended = Math.round(ai.aiScore * 0.8 + blended * 0.2);
   }
 
-  const finalScore = Math.max(
-    0,
-    Math.min(100, Math.max(blended, combinedFloor))
-  );
+  const hasCorroboratingEvidence =
+    rules.ruleScore > 0 ||
+    rules.hardFloor > 0 ||
+    rules.hits.length > 0 ||
+    intel.intelScore > 0 ||
+    intel.hardFloor > 0 ||
+    Boolean(intel.scamNumberMatch) ||
+    intel.urlChecks.some((u) => u.isMalicious);
+
+  let finalScore = Math.max(0, Math.min(100, Math.max(blended, combinedFloor)));
+  // A plain unknown 10-digit mobile number with zero corroborating evidence
+  // must never be escalated to medium/high/critical by AI speculation alone.
+  if (bareUnknownPhone && !hasCorroboratingEvidence) {
+    finalScore = Math.min(finalScore, 15);
+  }
 
   // Deduplicate localized signals while keeping deterministic threat-intel hits first
   const seen = new Set<string>();

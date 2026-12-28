@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { buildUnknownCallerVerdict } from "@/lib/unknownCaller";
 import type {
   ExtractedEntities,
   LocalizedStringList,
@@ -232,8 +233,25 @@ export function buildDeterministicFallbackVerdict(params: {
   rules: RuleEngineResult;
   intel: ThreatIntelResult;
   entities: ExtractedEntities;
+  bareUnknownPhone?: boolean;
 }): Stage4Verdict {
-  const { source, rules, intel, entities } = params;
+  const { source, rules, intel, entities, bareUnknownPhone = false } = params;
+  const noEvidenceBareMobile =
+    bareUnknownPhone &&
+    rules.ruleScore === 0 &&
+    rules.hardFloor === 0 &&
+    rules.hits.length === 0 &&
+    intel.intelScore === 0 &&
+    intel.hardFloor === 0 &&
+    !intel.scamNumberMatch;
+
+  if (noEvidenceBareMobile) {
+    return buildUnknownCallerVerdict(
+      entities.phoneNumbers[0],
+      "deterministic-fallback"
+    );
+  }
+
   const combinedScore = Math.min(
     100,
     Math.max(
@@ -342,6 +360,7 @@ export async function runGeminiMultimodalStage(params: {
   entities: ExtractedEntities;
   rules: RuleEngineResult;
   intel: ThreatIntelResult;
+  bareUnknownPhone?: boolean;
 }): Promise<Stage4Verdict> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const fallback = buildDeterministicFallbackVerdict({
@@ -349,6 +368,7 @@ export async function runGeminiMultimodalStage(params: {
     rules: params.rules,
     intel: params.intel,
     entities: params.entities,
+    bareUnknownPhone: params.bareUnknownPhone,
   });
 
   if (!apiKey) {
@@ -365,6 +385,7 @@ export async function runGeminiMultimodalStage(params: {
       "EMAIL AUTHENTICATION RULE: Do NOT flag genuine Google/YouTube/Apple/bank/college service updates (or their official short domains like c.gle, g.co, youtu.be) as phishing when gmailAuthenticationShowsPass=true (dkim=pass/spf=pass) and there is no coercion, fake password login, OTP/PIN theft, or suspicious attachment.",
       "AUDIO RECORDING RULE: When evaluating a call recording or voice note, transcribe/summarize the exact coercive tactics or quoted phrases spoken by the caller inside your signals and explanation (e.g., whether they claimed police/CBI arrest, asked for OTP/UPI PIN, or demanded video-call secrecy).",
       "IMPORTANT UPI QR RULE: Distinguish genuine personal/merchant receive QRs from scams! A standard Google Pay / PhonePe / Paytm receive QR (`upi://pay?pa=...&pn=...` with NO pre-filled debit amount `am`, NO reward/cashback/prize/refund/KYC lure, and NO suspicious URL) is NORMAL and SAFE (set verdict='safe', aiScore=5 to 15, just advising the user to verify the recipient name before paying). Only score high/scam when there is a pre-filled `am`, cashback/prize/refund lure text, non-INR currency, impersonation, or a malicious website URL.",
+      "BARE PHONE NUMBER RULE: A plain unknown 10-digit Indian mobile number submitted with NO scam text, NO URL/UPI/APK, NO fraud-directory match (matchedScamNumber=null), and NO VoIP/high-risk carrier flag is UNKNOWN (neither scam nor verified). Do NOT label it Safe, Low Risk, or Critical.",
       "Return calm, protective, easy-to-understand explanations for elderly Indian parents simultaneously in English (en), Hindi (hi), and Marathi (mr).",
       "CRITICAL DYNAMIC FOLLOW-UPS: Generate exactly 3 short, natural followUpQuestions (in en, hi, mr) strictly tailored to WHAT the user just submitted (mention the specific institution, payee name, domain, caller, or document detail—e.g. a genuine college fee receipt should ask about UTR verification/saving records; an electricity PDF should ask how to verify consumer ID via official Mahavitaran/BESCOM; a courier QR should ask about payee name or locked amount). NEVER output generic static templates unrelated to the analyzed content.",
       "NEVER ask for OTP, UPI PIN, Aadhaar, or banking passwords in your guidance.",
@@ -479,6 +500,14 @@ export async function runGeminiMultimodalStage(params: {
 
     if (!rawJson) {
       return fallback;
+    }
+
+    if (params.bareUnknownPhone && fallback.verdict === "unknown") {
+      // Never retain AI-generated scam claims on a bare unknown mobile with zero evidence
+      return buildUnknownCallerVerdict(
+        params.entities.phoneNumbers[0],
+        activeModel
+      );
     }
 
     const parsed = JSON.parse(rawJson) as {

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  HelpCircle,
   Mail,
   MessageSquareWarning,
   PhoneCall,
@@ -10,7 +11,13 @@ import {
 } from "lucide-react";
 import { useUnityVault } from "@/components/UnityVaultProvider";
 import { pickText, RISK_LABELS, STATUS_LABELS } from "@/data/translations";
+import { UNKNOWN_CALLER_LABEL } from "@/lib/unknownCaller";
 import type { RiskLevel, ThreatSource, ThreatStatus } from "@/types/unityvault";
+
+const UNKNOWN_STYLE = {
+  badgeClass: "border-slate-300 bg-slate-100 text-slate-700",
+  barClass: "bg-slate-400",
+};
 
 const RISK_STYLES: Record<RiskLevel, { badgeClass: string; barClass: string }> =
   {
@@ -35,11 +42,25 @@ const RISK_STYLES: Record<RiskLevel, { badgeClass: string; barClass: string }> =
 export function RiskBadge({
   level,
   score,
+  unknown = false,
 }: {
   level: RiskLevel;
   score?: number;
+  unknown?: boolean;
 }) {
   const { language } = useUnityVault();
+
+  if (unknown) {
+    return (
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${UNKNOWN_STYLE.badgeClass}`}
+      >
+        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>{pickText(UNKNOWN_CALLER_LABEL, language)}</span>
+      </span>
+    );
+  }
+
   const isVerifiedSafe = typeof score === "number" && score < 20;
   const style = isVerifiedSafe
     ? {
@@ -124,6 +145,6 @@ export function SourceIcon({
   }
 }
 
-export function getRiskBarClass(level: RiskLevel): string {
-  return RISK_STYLES[level].barClass;
+export function getRiskBarClass(level: RiskLevel, unknown = false): string {
+  return unknown ? UNKNOWN_STYLE.barClass : RISK_STYLES[level].barClass;
 }

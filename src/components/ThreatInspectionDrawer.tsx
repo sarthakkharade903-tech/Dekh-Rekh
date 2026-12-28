@@ -23,6 +23,11 @@ import {
 import { useUnityVault } from "@/components/UnityVaultProvider";
 import { VaultMediaList } from "@/components/VaultMediaList";
 import { formatRelativeTime, pickText, UI_COPY } from "@/data/translations";
+import {
+  buildAskSafetyBotPrompt,
+  isUnknownCallerRecord,
+  UNKNOWN_CALLER_LABEL,
+} from "@/lib/unknownCaller";
 
 const DRAWER_EXTRA_LABELS = {
   vaultMedia: {
@@ -93,6 +98,7 @@ export function ThreatInspectionDrawer() {
 
   const threat = threats.find((t) => t.id === selectedThreatId);
   if (!threat) return null;
+  const isUnknown = isUnknownCallerRecord(threat);
 
   const handleCopy1930Brief = async () => {
     const istTime = new Date(threat.createdAt).toLocaleString("en-IN", {
@@ -233,8 +239,18 @@ export function ThreatInspectionDrawer() {
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-brand text-white">
                 <SourceIcon source={threat.source} className="h-4 w-4" />
               </span>
-              <RiskBadge level={threat.riskLevel} score={threat.riskScore} />
-              <StatusPill status={threat.status} />
+              <RiskBadge
+                level={threat.riskLevel}
+                score={threat.riskScore}
+                unknown={isUnknown}
+              />
+              {isUnknown ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  {pickText(UNKNOWN_CALLER_LABEL, language)}
+                </span>
+              ) : (
+                <StatusPill status={threat.status} />
+              )}
             </div>
             <h2 className="text-xl font-bold text-ink">
               {pickText(threat.title, language)}
@@ -263,15 +279,18 @@ export function ThreatInspectionDrawer() {
             <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-secondary">
               <span>{pickText(UI_COPY.drawerRiskScore, language)}</span>
               <span className="font-mono text-sm text-ink">
-                {threat.riskScore} / 100
+                {isUnknown
+                  ? pickText(UNKNOWN_CALLER_LABEL, language)
+                  : `${threat.riskScore} / 100`}
               </span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-subtle">
               <div
                 className={`h-full rounded-full transition-all ${getRiskBarClass(
-                  threat.riskLevel
+                  threat.riskLevel,
+                  isUnknown
                 )}`}
-                style={{ width: `${threat.riskScore}%` }}
+                style={{ width: `${isUnknown ? 100 : threat.riskScore}%` }}
               />
             </div>
             <p className="mt-2 text-xs text-ink-secondary">
@@ -316,13 +335,14 @@ export function ThreatInspectionDrawer() {
                     portalSource: threat.source,
                     threatTitle: titleText,
                     threatSnippet: threat.flaggedSnippet,
+                    isUnknownCaller: isUnknown,
                     preferredMode: "call",
-                    initialQuestion:
-                      language === "hi"
-                        ? `"${titleText}" क्यों खतरनाक है और मुझे अभी क्या करना चाहिए?`
-                        : language === "mr"
-                          ? `"${titleText}" का धोकादायक आहे आणि मी आता काय करावे?`
-                          : `Explain why "${titleText}" is flagged and what I should do safely.`,
+                    initialQuestion: buildAskSafetyBotPrompt({
+                      titleText,
+                      language,
+                      isUnknown,
+                      mode: "inspect",
+                    }),
                   });
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-brand hover:text-saffron-brand"

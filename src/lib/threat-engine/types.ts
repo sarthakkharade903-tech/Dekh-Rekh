@@ -133,7 +133,7 @@ export interface LocalizedStringList {
 
 export interface Stage4Verdict {
   aiScore: number;
-  verdict: "safe" | "suspicious" | "scam";
+  verdict: "safe" | "suspicious" | "scam" | "unknown";
   decodedQrPayload?: string;
   contentSummary?: string;
   title: LocalizedText;
@@ -156,6 +156,7 @@ export type PipelineDecision =
   | "whitelist_safe"
   | "local_benign_skipped_ai"
   | "analyzed_safe"
+  | "analyzed_unknown"
   | "flagged_threat";
 
 export interface StageTraceItem {
@@ -170,6 +171,7 @@ export interface AnalysisPipelineResult {
   savedToDatabase: boolean;
   threatId: string | null;
   isPrivate?: boolean;
+  isUnknownCaller?: boolean;
   cached: boolean;
   riskScore: number;
   riskLevel: RiskLevel;

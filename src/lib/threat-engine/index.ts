@@ -26,6 +26,10 @@ import type {
 } from "@/lib/threat-engine/types";
 import { parseUpiLinks } from "@/lib/threat-engine/upiParser";
 import { checkTrustedWhitelist } from "@/lib/threat-engine/whitelistCheck";
+import {
+  buildUnknownCallerContent,
+  isBareUnknownMobileCheck,
+} from "@/lib/unknownCaller";
 import { parseUpiAmount } from "@/lib/upiPreview";
 import type { ThreatIndicators } from "@/types/unityvault";
 
@@ -350,6 +354,15 @@ export async function runFiveStageThreatAnalysis(
       emailAuthHeader: input.emailAuthHeader,
       allowExternalEmailIntel: input.allowExternalEmailIntel,
     });
+    const barePhoneForAi = isBareUnknownMobileCheck({
+      source: input.source,
+      text: input.text,
+      hasAttachments,
+      entities,
+      rules,
+      intel,
+    });
+
     ai = await runGeminiMultimodalStage({
       source: input.source,
       text: combinedRawText,
@@ -360,6 +373,7 @@ export async function runFiveStageThreatAnalysis(
       entities,
       rules,
       intel,
+      bareUnknownPhone: barePhoneForAi,
     });
     analysisCache.set(cacheKey, {
       expiresAt: Date.now() + CACHE_TTL_MS,
@@ -414,18 +428,49 @@ export async function runFiveStageThreatAnalysis(
   // =========================================================================
   // STAGE 5: Score Fusion, Vault Upload & Timeline Persistence
   // =========================================================================
-  const fused = fuseRiskSignals({ rules, intel, ai });
+  const bareUnknownPhone = isBareUnknownMobileCheck({
+    source: input.source,
+    text: input.text,
+    hasAttachments,
+    entities,
+    rules,
+    intel,
+  });
+
+  const fused = fuseRiskSignals({ rules, intel, ai, bareUnknownPhone });
   const finalScore = fused.finalScore;
   const riskLevel = scoreToRiskLevel(finalScore);
 
-  const isFlaggedForFamily =
-    finalScore >= 20 ||
-    rules.hardFloor > 0 ||
-    intel.hardFloor > 0 ||
-    ai.verdict === "suspicious" ||
-    ai.verdict === "scam";
+  const unknownContent = bareUnknownPhone
+    ? buildUnknownCallerContent(entities.phoneNumbers[0])
+    : null;
 
-  // Save ALL flagged threats (shared per family consent) AND all safe uploaded files / explicit QR / share scans (private only!)
+  const effectiveTitle = unknownContent ? unknownContent.title : ai.title;
+  const effectiveCategory = unknownContent
+    ? unknownContent.scamCategory
+    : ai.scamCategory;
+  const effectiveExplanation = unknownContent
+    ? unknownContent.explanation
+    : ai.explanation;
+  const effectiveSignals = unknownContent
+    ? unknownContent.ruleSignals
+    : fused.mergedSignals;
+  const effectiveActions = unknownContent
+    ? unknownContent.recommendedActions
+    : ai.recommendedActions;
+  const effectiveFollowUps = unknownContent
+    ? unknownContent.followUpQuestions
+    : ai.followUpQuestions;
+
+  const isFlaggedForFamily = bareUnknownPhone
+    ? false
+    : finalScore >= 20 ||
+      rules.hardFloor > 0 ||
+      intel.hardFloor > 0 ||
+      ai.verdict === "suspicious" ||
+      ai.verdict === "scam";
+
+  // Save ALL flagged threats (shared per family consent) AND all safe/unknown uploaded files or explicit QR/share scans (private only!)
   const shouldPersistTimeline =
     isFlaggedForFamily ||
     hasAttachments ||
@@ -434,12 +479,14 @@ export async function runFiveStageThreatAnalysis(
 
   const isPrivateRecord = !isFlaggedForFamily;
 
-  const aiContextSummary = (
-    ai.contentSummary ||
-    ai.explanation.en ||
-    redactedSnippet ||
-    ai.title.en
-  ).slice(0, 600);
+  const aiContextSummary = unknownContent
+    ? unknownContent.aiContextSummary
+    : (
+        ai.contentSummary ||
+        ai.explanation.en ||
+        redactedSnippet ||
+        ai.title.en
+      ).slice(0, 600);
 
   const persistedSnippet =
     combinedRawText || !hasAttachments
@@ -462,19 +509,19 @@ export async function runFiveStageThreatAnalysis(
     const richPayload = {
       user_id: input.userId,
       source: input.source,
-      title_i18n: ai.title,
+      title_i18n: effectiveTitle,
       flagged_snippet: persistedSnippet || "Flagged media or threat event",
       risk_score: finalScore,
       risk_level: riskLevel,
-      scam_category_i18n: ai.scamCategory,
-      rule_signals_i18n: fused.mergedSignals,
-      explanation_i18n: ai.explanation,
-      recommended_actions_i18n: ai.recommendedActions,
+      scam_category_i18n: effectiveCategory,
+      rule_signals_i18n: effectiveSignals,
+      explanation_i18n: effectiveExplanation,
+      recommended_actions_i18n: effectiveActions,
       indicators,
       is_private: isPrivateRecord,
       attachments: vaultAttachments,
       ai_context_summary: aiContextSummary,
-      status: isFlaggedForFamily ? "open" : "marked_safe",
+      status: isFlaggedForFamily || bareUnknownPhone ? "open" : "marked_safe",
     };
 
     let { data: savedRow, error: saveErr } = await supabase
@@ -546,19 +593,28 @@ export async function runFiveStageThreatAnalysis(
   stageTraces.push({
     stage: 5,
     name: "Score Fusion & Vault Save",
-    status: isFlaggedForFamily ? "flagged" : savedToDatabase ? "passed" : "passed",
+    status: isFlaggedForFamily ? "flagged" : "passed",
     detail: isFlaggedForFamily
       ? `Fused ${finalScore}/100 (${riskLevel}) -> saved to Family Timeline`
-      : savedToDatabase
-        ? `Fused ${finalScore}/100 (safe) -> saved privately to your Vault Timeline`
-        : `Fused ${finalScore}/100 (safe) -> cleared locally`,
+      : bareUnknownPhone
+        ? savedToDatabase
+          ? `Unknown caller (insufficient evidence) -> saved privately, no family alert`
+          : `Unknown caller (insufficient evidence) -> kept local, no family alert`
+        : savedToDatabase
+          ? `Fused ${finalScore}/100 (safe) -> saved privately to your Vault Timeline`
+          : `Fused ${finalScore}/100 (safe) -> cleared locally`,
   });
 
   return {
-    decision: isFlaggedForFamily ? "flagged_threat" : "analyzed_safe",
+    decision: isFlaggedForFamily
+      ? "flagged_threat"
+      : bareUnknownPhone
+        ? "analyzed_unknown"
+        : "analyzed_safe",
     savedToDatabase,
     threatId,
     isPrivate: isPrivateRecord,
+    isUnknownCaller: bareUnknownPhone,
     cached,
     riskScore: finalScore,
     riskLevel,
@@ -566,12 +622,12 @@ export async function runFiveStageThreatAnalysis(
     redactedSnippet: persistedSnippet,
     aiContextSummary,
     vaultAttachments,
-    title: ai.title,
-    scamCategory: ai.scamCategory,
-    ruleSignals: fused.mergedSignals,
-    explanation: ai.explanation,
-    recommendedActions: ai.recommendedActions,
-    followUpQuestions: ai.followUpQuestions,
+    title: effectiveTitle,
+    scamCategory: effectiveCategory,
+    ruleSignals: effectiveSignals,
+    explanation: effectiveExplanation,
+    recommendedActions: effectiveActions,
+    followUpQuestions: effectiveFollowUps,
     decodedQrPayload:
       resolvedUpi?.raw ??
       ai.decodedQrPayload ??
