@@ -29,17 +29,49 @@ export async function PATCH(
       familyNote?: string;
     };
 
-    const { data: existing, error: fetchErr } = await supabase
+    let existing: {
+      id: string;
+      user_id: string;
+      is_private?: boolean;
+      title_i18n: unknown;
+      indicators: unknown;
+      flagged_snippet: string;
+    } | null = null;
+    let fetchErr: { message: string; code?: string } | null = null;
+
+    const richFetch = await supabase
       .from("threat_events")
-      .select("id, user_id, title_i18n, indicators, flagged_snippet")
+      .select("id, user_id, is_private, title_i18n, indicators, flagged_snippet")
       .eq("id", id)
       .maybeSingle();
+
+    if (
+      richFetch.error &&
+      (richFetch.error.code === "42703" ||
+        richFetch.error.message.includes("is_private"))
+    ) {
+      const legacyFetch = await supabase
+        .from("threat_events")
+        .select("id, user_id, title_i18n, indicators, flagged_snippet")
+        .eq("id", id)
+        .maybeSingle();
+      existing = legacyFetch.data;
+      fetchErr = legacyFetch.error;
+    } else {
+      existing = richFetch.data as typeof existing;
+      fetchErr = richFetch.error;
+    }
 
     if (fetchErr || !existing) {
       return NextResponse.json(
         { error: fetchErr?.message || "Alert not found" },
         { status: 404 }
       );
+    }
+
+    // Defense-in-depth: private Safe Vault items can only be modified by their owner.
+    if (existing.is_private && existing.user_id !== user.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const updates: Record<string, unknown> = {
@@ -230,19 +262,21 @@ export async function DELETE(
     let existingRow: {
       id: string;
       user_id: string;
+      is_private?: boolean;
       attachments?: VaultAttachment[];
     } | null = null;
 
     const richSelect = await supabase
       .from("threat_events")
-      .select("id, user_id, attachments")
+      .select("id, user_id, is_private, attachments")
       .eq("id", id)
       .maybeSingle();
 
     if (
       richSelect.error &&
       (richSelect.error.code === "42703" ||
-        richSelect.error.message.includes("attachments"))
+        richSelect.error.message.includes("attachments") ||
+        richSelect.error.message.includes("is_private"))
     ) {
       const legacySelect = await supabase
         .from("threat_events")
@@ -259,6 +293,11 @@ export async function DELETE(
         { error: richSelect.error?.message || "Alert not found" },
         { status: 404 }
       );
+    }
+
+    // Defense-in-depth: private Safe Vault items can only be deleted by their owner.
+    if (existingRow.is_private && existingRow.user_id !== user.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Perform permanent delete cleanly via admin client after RLS ownership/protector verification

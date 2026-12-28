@@ -104,8 +104,10 @@ function ShareTargetRunner() {
     title: string;
   } | null>(null);
 
+  const MAX_QUICK_DROP_FILES = 3;
   const [manualText, setManualText] = useState("");
   const [manualFiles, setManualFiles] = useState<File[]>([]);
+  const [fileLimitError, setFileLimitError] = useState<string | null>(null);
 
   const startedRef = useRef(false);
 
@@ -366,9 +368,11 @@ function ShareTargetRunner() {
                   <span className="max-w-44 truncate">{f.name}</span>
                   <button
                     type="button"
-                    onClick={() =>
-                      setManualFiles((prev) => prev.filter((_, idx) => idx !== i))
-                    }
+                    onClick={() => {
+                      setManualFiles((prev) => prev.filter((_, idx) => idx !== i));
+                      setFileLimitError(null);
+                    }}
+                    aria-label={`Remove ${f.name}`}
                     className="rounded p-0.5 text-ink-muted hover:text-red-700"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -378,18 +382,54 @@ function ShareTargetRunner() {
             </div>
           )}
 
+          {fileLimitError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
+            >
+              <span>{fileLimitError}</span>
+              <button
+                type="button"
+                onClick={() => setFileLimitError(null)}
+                aria-label="Dismiss attachment error"
+                className="shrink-0 rounded p-0.5 text-amber-800 hover:bg-amber-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-canvas px-4 py-2 text-xs font-bold text-indigo-brand hover:bg-subtle">
               <Upload className="h-4 w-4 text-saffron-brand" />
-              <span>Attach Image / PDF / Audio</span>
+              <span>Attach Image / PDF / Audio ({manualFiles.length}/{MAX_QUICK_DROP_FILES})</span>
               <input
                 type="file"
                 multiple
                 accept=".png,.jpg,.jpeg,.webp,.pdf,.mp3,.wav,.m4a,.ogg,.webm,image/*,application/pdf,audio/*"
                 onChange={(e) => {
                   const arr = e.target.files ? Array.from(e.target.files) : [];
-                  setManualFiles((prev) => [...prev, ...arr].slice(0, 3));
                   e.target.value = "";
+                  if (arr.length === 0) return;
+
+                  const remaining = MAX_QUICK_DROP_FILES - manualFiles.length;
+                  if (remaining <= 0) {
+                    setFileLimitError(
+                      `Maximum ${MAX_QUICK_DROP_FILES} attachments allowed. Could not add: ${arr.map((f) => f.name).join(", ")}. Remove an existing attachment to add another.`
+                    );
+                    return;
+                  }
+                  if (arr.length > remaining) {
+                    const accepted = arr.slice(0, remaining);
+                    const skipped = arr.slice(remaining);
+                    setManualFiles((prev) => [...prev, ...accepted]);
+                    setFileLimitError(
+                      `Maximum ${MAX_QUICK_DROP_FILES} attachments allowed. Existing files kept, added ${accepted.length}, and skipped: ${skipped.map((f) => f.name).join(", ")}.`
+                    );
+                    return;
+                  }
+                  setFileLimitError(null);
+                  setManualFiles((prev) => [...prev, ...arr]);
                 }}
                 className="hidden"
               />

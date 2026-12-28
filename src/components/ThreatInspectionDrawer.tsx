@@ -40,6 +40,16 @@ const DRAWER_EXTRA_LABELS = {
     hi: "1930 सारांश कॉपी हो गया",
     mr: "१९३० तपशील कॉपी झाला",
   },
+  privateVaultTitle: {
+    en: "Private Safe Vault Item:",
+    hi: "निजी सेफ वॉल्ट आइटम:",
+    mr: "खाजगी सेफ वॉल्ट आयटम:",
+  },
+  privateVaultDesc: {
+    en: "Visible only to you. Linked family members cannot view this snippet or its stored files unless you explicitly share it.",
+    hi: "यह केवल आपको दिखता है। जब तक आप स्वयं साझा नहीं करते, परिवार के सदस्य इस अंश या इसकी फ़ाइलों को नहीं देख सकते।",
+    mr: "हे फक्त तुम्हालाच दिसते. तुम्ही स्वतः शेअर केल्याशिवाय कुटुंबातील सदस्य हा मजकूर किंवा यातील फाइल्स पाहू शकत नाहीत.",
+  },
   callPrefix: { en: "Call", hi: "कॉल करें:", mr: "कॉल करा:" },
   deleteAria: {
     en: "Delete item and stored files permanently",
@@ -237,15 +247,27 @@ export function ThreatInspectionDrawer() {
             </p>
           </div>
 
-          <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-tint/70 p-4">
-            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-brand" />
-            <div className="text-xs leading-relaxed text-indigo-brand">
-              <span className="font-bold">
-                {pickText(UI_COPY.drawerPrivacyTitle, language)}
-              </span>{" "}
-              {pickText(UI_COPY.drawerPrivacyDesc, language)}
+          {threat.isPrivate ? (
+            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <div className="text-xs leading-relaxed text-emerald-950">
+                <span className="font-bold">
+                  {pickText(DRAWER_EXTRA_LABELS.privateVaultTitle, language)}
+                </span>{" "}
+                {pickText(DRAWER_EXTRA_LABELS.privateVaultDesc, language)}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-tint/70 p-4">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-brand" />
+              <div className="text-xs leading-relaxed text-indigo-brand">
+                <span className="font-bold">
+                  {pickText(UI_COPY.drawerPrivacyTitle, language)}
+                </span>{" "}
+                {pickText(UI_COPY.drawerPrivacyDesc, language)}
+              </div>
+            </div>
+          )}
 
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">

@@ -153,7 +153,7 @@ function LoginForm() {
           href="/privacy"
           className="font-bold text-indigo-brand underline underline-offset-4 hover:text-saffron-brand"
         >
-          Privacy Policy
+          {pickText(AUTH_COPY.privacyPolicyLink, language)}
         </Link>
       </p>
     </div>

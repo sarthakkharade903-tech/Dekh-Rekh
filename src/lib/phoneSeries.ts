@@ -38,6 +38,43 @@ export function analyzePhoneFormatAndSeries(
   }
 
   const digits = trimmed.replace(/\D/g, "");
+  const isExplicitNonIndiaIntl =
+    (trimmed.startsWith("+") && !trimmed.startsWith("+91")) ||
+    (digits.startsWith("00") &&
+      !digits.startsWith("0091") &&
+      digits.length >= 9);
+  const isNorthAmericaPlus1 =
+    /^\+\s*1/.test(trimmed) ||
+    (digits.startsWith("001") && digits.length >= 11);
+
+  if (isExplicitNonIndiaIntl) {
+    const intlDigits = digits.startsWith("00") ? digits.slice(2) : digits;
+    if (isNorthAmericaPlus1) {
+      return {
+        kind: "international",
+        normalizedDisplay: trimmed,
+        digitsOnly: digits,
+        e164Candidate: intlDigits ? `+${intlDigits}` : null,
+        badgeLabel: "North America (+1) / International",
+        badgeTone: "danger",
+        headline: "North American Country Code (+1 — US / Canada / Caribbean)",
+        guidance:
+          "This number uses the +1 North American calling code—it is NOT an Indian 1600/1800/140 banking or helpline number. Prefix format alone never proves caller identity; high spoofing alert if claiming to be an Indian bank, police, TRAI, or customs.",
+      };
+    }
+    return {
+      kind: "international",
+      normalizedDisplay: trimmed,
+      digitsOnly: digits,
+      e164Candidate: intlDigits ? `+${intlDigits}` : null,
+      badgeLabel: "International / Possible VoIP",
+      badgeTone: "danger",
+      headline: "Foreign Country Code / Overseas Routing",
+      guidance:
+        "High spoofing alert if someone using a non-+91 or VoIP number claims to be Indian Police, TRAI, FedEx Customs, or a local electricity/bank officer. Never trust caller ID alone.",
+    };
+  }
+
   const without91 =
     digits.startsWith("91") && digits.length > 10 ? digits.slice(2) : digits;
 
@@ -68,11 +105,11 @@ export function analyzePhoneFormatAndSeries(
       normalizedDisplay: trimmed,
       digitsOnly: digits,
       e164Candidate: `+91${without91}`,
-      badgeLabel: "TRAI 1600 Financial Series",
+      badgeLabel: "TRAI 1600 Series Format (Verify)",
       badgeTone: "safe",
-      headline: "TRAI-Regulated Banking & Financial Service Number",
+      headline: "Matches India TRAI 1600 Financial Prefix Format",
       guidance:
-        "India's 1600 series is reserved by TRAI for RBI/SEBI/IRDAI regulated banks, mutual funds, and insurers for legitimate service calls. Still never share any OTP or UPI PIN.",
+        "India's 1600 prefix is reserved by TRAI for RBI/SEBI/IRDAI regulated entities, but caller-ID format alone does NOT prove a call is legitimate. Independently verify the number on your bank card/official site and never share any OTP or UPI PIN.",
     };
   }
 
@@ -87,11 +124,11 @@ export function analyzePhoneFormatAndSeries(
       normalizedDisplay: trimmed,
       digitsOnly: digits,
       e164Candidate: null,
-      badgeLabel: "Indian 1800 / 1860 Toll-Free",
+      badgeLabel: "Indian 1800 / 1860 Format (Verify)",
       badgeTone: "safe",
-      headline: "Standard Indian Toll-Free / Customer Service Number",
+      headline: "Matches Indian Toll-Free / Service Prefix Format",
       guidance:
-        "1800/1860 prefixes are used by registered banks, utilities, and businesses for customer care. Still cross-check the exact number on your bank card or official .co.in/.gov.in site and never share OTP or PIN.",
+        "1800/1860 prefixes are used by registered businesses in India, but prefix format alone does NOT verify legitimacy (scammers can spoof caller IDs). Always cross-check on your bank card or official .co.in/.gov.in site and never share OTP or PIN.",
     };
   }
 
@@ -128,10 +165,7 @@ export function analyzePhoneFormatAndSeries(
     };
   }
 
-  if (
-    (trimmed.startsWith("+") && !trimmed.startsWith("+91")) ||
-    (digits.length >= 11 && !digits.startsWith("91"))
-  ) {
+  if (digits.length >= 11 && !digits.startsWith("91")) {
     return {
       kind: "international",
       normalizedDisplay: trimmed,

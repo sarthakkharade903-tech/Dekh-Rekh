@@ -41,14 +41,51 @@ export async function POST(request: Request) {
       body.userNote?.trim() || "Family member requested your second opinion before acting.";
 
     if (body.threatId) {
-      const { data: existing, error: findErr } = await supabase
+      let existing: {
+        id: string;
+        user_id: string;
+        is_private?: boolean;
+        title_i18n: unknown;
+        explanation_i18n: unknown;
+        risk_level: string;
+        risk_score: number;
+      } | null = null;
+      let findErr: { message: string; code?: string } | null = null;
+
+      const richFind = await supabase
         .from("threat_events")
-        .select("id, user_id, title_i18n, explanation_i18n, risk_level, risk_score")
+        .select(
+          "id, user_id, is_private, title_i18n, explanation_i18n, risk_level, risk_score"
+        )
         .eq("id", body.threatId)
         .maybeSingle();
 
+      if (
+        richFind.error &&
+        (richFind.error.code === "42703" ||
+          richFind.error.message.includes("is_private"))
+      ) {
+        const legacyFind = await supabase
+          .from("threat_events")
+          .select(
+            "id, user_id, title_i18n, explanation_i18n, risk_level, risk_score"
+          )
+          .eq("id", body.threatId)
+          .maybeSingle();
+        existing = legacyFind.data;
+        findErr = legacyFind.error;
+      } else {
+        existing = richFind.data as typeof existing;
+        findErr = richFind.error;
+      }
+
       if (findErr || !existing) {
         return NextResponse.json({ error: "Threat event not found" }, { status: 404 });
+      }
+
+      // Only the owner can share/un-privatize an item.
+      if (existing.is_private && existing.user_id !== user.id) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
       const { error: promoteErr } = await supabase

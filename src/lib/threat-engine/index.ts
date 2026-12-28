@@ -26,6 +26,7 @@ import type {
 } from "@/lib/threat-engine/types";
 import { parseUpiLinks } from "@/lib/threat-engine/upiParser";
 import { checkTrustedWhitelist } from "@/lib/threat-engine/whitelistCheck";
+import { parseUpiAmount } from "@/lib/upiPreview";
 import type { ThreatIndicators } from "@/types/unityvault";
 
 interface CachedStage3And4 {
@@ -101,14 +102,19 @@ export async function runFiveStageThreatAnalysis(
   );
 
   const primaryUpi = entities.upiLinks[0] ?? null;
+  const primaryUpiAmount = primaryUpi
+    ? parseUpiAmount(primaryUpi.am, primaryUpi.cu)
+    : null;
   const indicators: ThreatIndicators = {
     senderLabel: input.senderLabel?.trim() || undefined,
     urls: entities.urls.length > 0 ? entities.urls : undefined,
     phoneNumber: entities.phoneNumbers[0],
     upiAddress: primaryUpi?.pa,
     upiPayeeName: primaryUpi?.pn,
-    upiAmount: primaryUpi?.am
-      ? `${primaryUpi.cu ?? "INR"} ${primaryUpi.am}`
+    upiAmount: primaryUpiAmount
+      ? primaryUpiAmount.status === "invalid"
+        ? `Invalid (${primaryUpiAmount.rawAmount})`
+        : primaryUpiAmount.formatted ?? undefined
       : undefined,
     attachmentName: attachments[0]?.fileName,
   };

@@ -1,4 +1,5 @@
 import type { UpiDetails } from "@/lib/threat-engine/types";
+import { parseUpiAmount } from "@/lib/upiPreview";
 
 const UPI_URI_REGEX = /upi:\/\/(pay|mandate|collect)\?[^\s<>"')\]}]+/gi;
 
@@ -79,11 +80,14 @@ export function parseUpiLinks(input: string): UpiDetails[] {
       }
 
       if (cu && cu.toUpperCase() !== "INR") {
-        flags.push(`Non-INR UPI currency (${cu})`);
+        flags.push(`Non-INR UPI currency (${cu.trim().toUpperCase()})`);
         riskBoost += 35;
       }
 
-      const amountNum = am ? Number.parseFloat(am) : NaN;
+      const parsedAmount = parseUpiAmount(am, cu);
+      const amountDisplay =
+        parsedAmount.formatted ??
+        `${parsedAmount.currency} ${parsedAmount.rawAmount ?? ""}`.trim();
       const combinedNote = `${pn ?? ""} ${tn ?? ""} ${pa ?? ""} ${input}`.toLowerCase();
       const hasLureContext = LURE_KEYWORDS.some((kw) =>
         combinedNote.includes(kw)
@@ -99,17 +103,32 @@ export function parseUpiLinks(input: string): UpiDetails[] {
         riskBoost += 26;
       }
 
-      if (Number.isFinite(amountNum) && amountNum === 0 && (upiAction === "mandate" || hasLureContext)) {
+      if (parsedAmount.status === "invalid") {
         flags.push(
-          "Zero-rupee (₹0) verification / mandate check — commonly abused to authorize AutoPay mandates"
+          `Invalid or malformed UPI amount ("${parsedAmount.rawAmount}") — cannot verify debit; do NOT approve payment`
+        );
+        riskBoost += 35;
+      } else if (
+        parsedAmount.status === "zero" &&
+        (upiAction === "mandate" || hasLureContext)
+      ) {
+        flags.push(
+          `Zero-amount (${amountDisplay}) verification / mandate check — commonly abused to authorize AutoPay mandates`
         );
         riskBoost += 28;
-      } else if (Number.isFinite(amountNum) && amountNum > 0) {
-        flags.push(`Pre-filled debit amount: ₹${amountNum.toLocaleString("en-IN")}`);
-        riskBoost += amountNum >= 5000 ? 34 : 18;
-        if (amountNum >= 5000) {
+      } else if (parsedAmount.status === "positive" && parsedAmount.value !== null) {
+        flags.push(`Pre-filled debit amount: ${amountDisplay}`);
+        if (parsedAmount.isInr) {
+          riskBoost += parsedAmount.value >= 5000 ? 34 : 18;
+          if (parsedAmount.value >= 5000) {
+            flags.push(
+              `High-value pre-filled UPI request (${amountDisplay}) — verify before entering PIN`
+            );
+          }
+        } else {
+          riskBoost += 25;
           flags.push(
-            `High-value pre-filled UPI request (₹${amountNum.toLocaleString("en-IN")}) — verify before entering PIN`
+            `Foreign-currency pre-filled request (${amountDisplay}) — verify currency and amount carefully before entering PIN`
           );
         }
         if (hasLureContext) {

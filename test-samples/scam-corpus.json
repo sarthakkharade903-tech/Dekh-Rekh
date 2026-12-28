@@ -141,6 +141,10 @@
     { "input": "1930", "expectKind": "1930-helpline", "expectTone": "safe" },
     { "input": "+91 14088 12345", "expectKind": "140-promo", "expectTone": "warning" },
     { "input": "+91 98234 56789", "expectKind": "10-digit-mobile", "expectTone": "warning" },
-    { "input": "+44 7911 123456", "expectKind": "international", "expectTone": "danger" }
+    { "input": "+44 7911 123456", "expectKind": "international", "expectTone": "danger" },
+    { "input": "+1 800 555 1234", "expectKind": "international", "expectTone": "danger" },
+    { "input": "+16005551234", "expectKind": "international", "expectTone": "danger" },
+    { "input": "+1 408 555 1234", "expectKind": "international", "expectTone": "danger" },
+    { "input": "001 800 555 1234", "expectKind": "international", "expectTone": "danger" }
   ]
 }
