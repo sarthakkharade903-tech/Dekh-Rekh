@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -60,6 +60,8 @@ export function FamilyCircleView() {
 
   const [whitelistValue, setWhitelistValue] = useState("");
   const [whitelistLabel, setWhitelistLabel] = useState("");
+  const [whitelistError, setWhitelistError] = useState<string | null>(null);
+  const whitelistInputRef = useRef<HTMLInputElement | null>(null);
 
   const externalLinks = members.filter((m) => !m.isSelf);
 
@@ -400,7 +402,14 @@ export function FamilyCircleView() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (!whitelistValue.trim()) return;
+                if (!whitelistValue.trim()) {
+                  setWhitelistError(
+                    pickText(UI_COPY.whitelistIdentifierRequired, language)
+                  );
+                  whitelistInputRef.current?.focus();
+                  return;
+                }
+                setWhitelistError(null);
                 await addTrustedEntity({
                   value: whitelistValue.trim(),
                   label: whitelistLabel.trim() || "Verified Contact",
@@ -408,18 +417,42 @@ export function FamilyCircleView() {
                 setWhitelistValue("");
                 setWhitelistLabel("");
               }}
+              noValidate
               className="mt-4 space-y-2.5"
             >
               <input
+                ref={whitelistInputRef}
                 type="text"
+                aria-invalid={Boolean(whitelistError)}
+                aria-describedby={
+                  whitelistError ? "whitelist-value-error" : undefined
+                }
                 value={whitelistValue}
-                onChange={(e) => setWhitelistValue(e.target.value)}
+                onChange={(e) => {
+                  setWhitelistValue(e.target.value);
+                  if (e.target.value.trim() && whitelistError) {
+                    setWhitelistError(null);
+                  }
+                }}
                 placeholder={pickText(
                   UI_COPY.whitelistValuePlaceholder,
                   language
                 )}
-                className="h-10 w-full rounded-xl border border-border-warm bg-canvas px-3 text-xs text-ink focus:border-indigo-brand focus:outline-none"
+                className={`h-10 w-full rounded-xl border bg-canvas px-3 text-xs text-ink focus:outline-none ${
+                  whitelistError
+                    ? "border-red-400 focus:border-red-600"
+                    : "border-border-warm focus:border-indigo-brand"
+                }`}
               />
+              {whitelistError && (
+                <p
+                  id="whitelist-value-error"
+                  role="alert"
+                  className="text-xs font-semibold text-red-700"
+                >
+                  {whitelistError}
+                </p>
+              )}
               <div className="flex gap-2">
                 <input
                   type="text"

@@ -7,6 +7,87 @@ export interface UpiPreviewFields {
   mc?: string;
 }
 
+export type UpiAmountStatus = "missing" | "zero" | "positive" | "invalid";
+
+export interface ParsedUpiAmount {
+  status: UpiAmountStatus;
+  rawAmount: string | null;
+  currency: string;
+  isInr: boolean;
+  value: number | null;
+  formatted: string | null;
+}
+
+const STRICT_POSITIVE_DECIMAL_RE = /^\d+(?:\.\d{1,2})?$/;
+const STRICT_ISO_CURRENCY_RE = /^[A-Z]{3}$/;
+
+export function parseUpiAmount(
+  rawAmount?: string,
+  rawCurrency?: string
+): ParsedUpiAmount {
+  const cleanCurrencyRaw = rawCurrency?.trim().toUpperCase() || "";
+  const currency = cleanCurrencyRaw
+    ? STRICT_ISO_CURRENCY_RE.test(cleanCurrencyRaw)
+      ? cleanCurrencyRaw
+      : cleanCurrencyRaw.replace(/[^A-Z0-9]/g, "").slice(0, 8) || "UNKNOWN"
+    : "INR";
+  const isInr = currency === "INR";
+
+  const trimmedAmount = rawAmount?.trim() ?? "";
+  if (!trimmedAmount) {
+    return {
+      status: "missing",
+      rawAmount: null,
+      currency,
+      isInr,
+      value: null,
+      formatted: null,
+    };
+  }
+
+  if (!STRICT_POSITIVE_DECIMAL_RE.test(trimmedAmount)) {
+    return {
+      status: "invalid",
+      rawAmount: trimmedAmount,
+      currency,
+      isInr,
+      value: null,
+      formatted: null,
+    };
+  }
+
+  const numeric = Number(trimmedAmount);
+  if (!Number.isFinite(numeric) || numeric < 0) {
+    return {
+      status: "invalid",
+      rawAmount: trimmedAmount,
+      currency,
+      isInr,
+      value: null,
+      formatted: null,
+    };
+  }
+
+  const decimalPlaces = trimmedAmount.includes(".")
+    ? trimmedAmount.split(".")[1]?.length ?? 0
+    : 0;
+  const locale = isInr ? "en-IN" : "en-US";
+  const numStr = numeric.toLocaleString(locale, {
+    minimumFractionDigits: decimalPlaces,
+    maximumFractionDigits: Math.max(decimalPlaces, 2),
+  });
+  const formatted = isInr ? `₹${numStr}` : `${currency} ${numStr}`;
+
+  return {
+    status: numeric === 0 ? "zero" : "positive",
+    rawAmount: trimmedAmount,
+    currency,
+    isInr,
+    value: numeric,
+    formatted,
+  };
+}
+
 export type LocalQrTarget =
   | { kind: "empty" }
   | { kind: "upi"; raw: string; upi: UpiPreviewFields }

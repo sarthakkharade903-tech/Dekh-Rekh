@@ -614,6 +614,11 @@ export const UI_COPY = {
     hi: "जोड़ें",
     mr: "जोडा",
   },
+  whitelistIdentifierRequired: {
+    en: "Please enter a UPI ID, phone number, domain, or sender ID before adding.",
+    hi: "जोड़ने से पहले कृपया UPI आईडी, फ़ोन नंबर, डोमेन या प्रेषक आईडी दर्ज करें।",
+    mr: "जोडण्यापूर्वी कृपया UPI आयडी, फोन नंबर, डोमेन किंवा पाठवणाऱ्याचा आयडी प्रविष्ट करा.",
+  },
   devicePairingHeading: {
     en: "Companion Mobile Pairing (Advanced)",
     hi: "मोबाइल साथी कोड (एडवांस्ड)",
@@ -679,6 +684,11 @@ export const UI_COPY = {
     hi: "दोनों पासवर्ड मेल नहीं खाते।",
     mr: "दोन्ही पासवर्ड जुळत नाहीत.",
   },
+  passwordMinLengthError: {
+    en: "Password must be at least 6 characters.",
+    hi: "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।",
+    mr: "पासवर्ड किमान ६ अक्षरांचा असणे आवश्यक आहे.",
+  },
   passwordUpdatedMsg: {
     en: "Password updated successfully.",
     hi: "पासवर्ड सफलतापूर्वक बदल गया।",
@@ -721,6 +731,26 @@ export const AUTH_COPY = {
     en: "Password",
     hi: "पासवर्ड",
     mr: "पासवर्ड",
+  },
+  passwordMinPlaceholder: {
+    en: "Min 6 characters",
+    hi: "कम से कम 6 अक्षर",
+    mr: "किमान ६ अक्षरे",
+  },
+  passwordRequirementHint: {
+    en: "Must be at least 6 characters long.",
+    hi: "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।",
+    mr: "पासवर्ड किमान ६ अक्षरांचा असावा.",
+  },
+  fullNamePlaceholder: {
+    en: "e.g. Sunita Deshmukh",
+    hi: "जैसे सुनीता देशमुख",
+    mr: "उदा. सुनीता देशमुख",
+  },
+  privacyPolicyLink: {
+    en: "Privacy Policy",
+    hi: "गोपनीयता नीति",
+    mr: "गोपनीयता धोरण",
   },
   preferredLangLabel: {
     en: "Preferred Language",

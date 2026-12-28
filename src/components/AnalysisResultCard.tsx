@@ -23,6 +23,7 @@ import { useUnityVault } from "@/components/UnityVaultProvider";
 import { VaultMediaList } from "@/components/VaultMediaList";
 import { pickText } from "@/data/translations";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
+import { parseUpiAmount } from "@/lib/upiPreview";
 
 const RESULT_LABELS = {
   cached: { en: "Cached", hi: "कैश्ड", mr: "कॅश केलेले" },
@@ -32,14 +33,24 @@ const RESULT_LABELS = {
     mr: "तुमच्या Supabase वॉल्ट टाइमलाइनमध्ये जतन केले",
   },
   upiWarningPrefix: {
-    en: "⚠️ Entering your UPI PIN for this QR DEDUCTS ₹",
-    hi: "⚠️ इस QR पर UPI PIN डालने से ₹",
-    mr: "⚠️ या QR साठी UPI PIN टाकल्यास ₹",
+    en: "⚠️ Entering your UPI PIN for this QR DEDUCTS ",
+    hi: "⚠️ इस QR पर UPI PIN डालने से ",
+    mr: "⚠️ या QR साठी UPI PIN टाकल्यास ",
   },
   upiWarningSuffix: {
-    en: " — scanning a QR NEVER deposits money!",
-    hi: " कट जाएंगे — QR स्कैन करने से कभी पैसे नहीं आते!",
-    mr: " खात्यातून कटतील — QR स्कॅन केल्याने कधीही पैसे मिळत नाहीत!",
+    en: " — scanning a QR alone does NOT send money!",
+    hi: " कट जाएंगे — केवल QR स्कैन करने से पैसे नहीं कटते!",
+    mr: " खात्यातून कटतील — फक्त QR स्कॅन केल्याने पैसे कटत नाहीत!",
+  },
+  upiInvalidWarning: {
+    en: "⚠️ Invalid or malformed UPI amount detected ({raw}). Cannot confirm the exact debit — do NOT approve this payment!",
+    hi: "⚠️ गलत या अमान्य UPI राशि ({raw}) मिली। सही कटौती राशि की पुष्टि नहीं हो सकती — यह भुगतान मंज़ूर न करें!",
+    mr: "⚠️ चुकीची किंवा अवैध UPI रक्कम ({raw}) आढळली. नेमकी रक्कम निश्चित करता येत नाही — हे पेमेंट मंजूर करू नका!",
+  },
+  upiInvalidAmountValue: {
+    en: "Invalid ({raw})",
+    hi: "अमान्य ({raw})",
+    mr: "अवैध ({raw})",
   },
   payeeName: { en: "Payee Name (pn)", hi: "पाने वाले का नाम (pn)", mr: "पैसे घेणाऱ्याचे नाव (pn)" },
   upiId: { en: "UPI ID (pa)", hi: "UPI आईडी (pa)", mr: "UPI आयडी (pa)" },
@@ -252,61 +263,82 @@ export function AnalysisResultCard({
       )}
 
       {/* UPI Anatomy Card when UPI payload present */}
-      {result.upiDetails && (
-        <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-4 text-xs">
-          {Number.parseFloat(result.upiDetails.am || "0") > 0 && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 font-bold text-red-900">
-              {pickText(RESULT_LABELS.upiWarningPrefix, language)}
-              {result.upiDetails.am}
-              {pickText(RESULT_LABELS.upiWarningSuffix, language)}
-            </div>
-          )}
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <span className="font-semibold text-ink-muted">
-                {pickText(RESULT_LABELS.payeeName, language)}
-              </span>
-              <div className="mt-0.5 truncate font-bold text-ink">
-                {result.upiDetails.pn || "—"}
+      {result.upiDetails &&
+        (() => {
+          const parsedAmount = parseUpiAmount(
+            result.upiDetails.am,
+            result.upiDetails.cu
+          );
+          return (
+            <div className="space-y-2 rounded-2xl border border-border-warm bg-surface p-4 text-xs">
+              {parsedAmount.status === "positive" && parsedAmount.formatted && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 font-bold text-red-900">
+                  {pickText(RESULT_LABELS.upiWarningPrefix, language)}
+                  {parsedAmount.formatted}
+                  {pickText(RESULT_LABELS.upiWarningSuffix, language)}
+                </div>
+              )}
+              {parsedAmount.status === "invalid" && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 font-bold text-amber-950">
+                  {pickText(RESULT_LABELS.upiInvalidWarning, language).replace(
+                    "{raw}",
+                    parsedAmount.rawAmount ?? ""
+                  )}
+                </div>
+              )}
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <span className="font-semibold text-ink-muted">
+                    {pickText(RESULT_LABELS.payeeName, language)}
+                  </span>
+                  <div className="mt-0.5 truncate font-bold text-ink">
+                    {result.upiDetails.pn || "—"}
+                  </div>
+                </div>
+                <div>
+                  <span className="font-semibold text-ink-muted">
+                    {pickText(RESULT_LABELS.upiId, language)}
+                  </span>
+                  <div className="mt-0.5 truncate font-mono font-bold text-ink">
+                    {result.upiDetails.pa || "—"}
+                  </div>
+                </div>
+                <div>
+                  <span className="font-semibold text-ink-muted">
+                    {pickText(RESULT_LABELS.lockedAmount, language)}
+                  </span>
+                  <div
+                    className={`mt-0.5 font-mono font-extrabold ${
+                      parsedAmount.status === "positive"
+                        ? "text-red-700"
+                        : parsedAmount.status === "invalid"
+                          ? "text-amber-800"
+                          : "text-emerald-700"
+                    }`}
+                  >
+                    {parsedAmount.status === "invalid"
+                      ? pickText(
+                          RESULT_LABELS.upiInvalidAmountValue,
+                          language
+                        ).replace("{raw}", parsedAmount.rawAmount ?? "")
+                      : parsedAmount.formatted ??
+                        pickText(RESULT_LABELS.openAmount, language)}
+                  </div>
+                </div>
+                <div>
+                  <span className="font-semibold text-ink-muted">
+                    {pickText(RESULT_LABELS.noteCode, language)}
+                  </span>
+                  <div className="mt-0.5 truncate text-ink">
+                    {[result.upiDetails.tn, result.upiDetails.mc]
+                      .filter(Boolean)
+                      .join(" • ") || "—"}
+                  </div>
+                </div>
               </div>
             </div>
-            <div>
-              <span className="font-semibold text-ink-muted">
-                {pickText(RESULT_LABELS.upiId, language)}
-              </span>
-              <div className="mt-0.5 truncate font-mono font-bold text-ink">
-                {result.upiDetails.pa || "—"}
-              </div>
-            </div>
-            <div>
-              <span className="font-semibold text-ink-muted">
-                {pickText(RESULT_LABELS.lockedAmount, language)}
-              </span>
-              <div
-                className={`mt-0.5 font-mono font-extrabold ${
-                  Number.parseFloat(result.upiDetails.am || "0") > 0
-                    ? "text-red-700"
-                    : "text-emerald-700"
-                }`}
-              >
-                {result.upiDetails.am
-                  ? `${result.upiDetails.cu ?? "INR"} ${result.upiDetails.am}`
-                  : pickText(RESULT_LABELS.openAmount, language)}
-              </div>
-            </div>
-            <div>
-              <span className="font-semibold text-ink-muted">
-                {pickText(RESULT_LABELS.noteCode, language)}
-              </span>
-              <div className="mt-0.5 truncate text-ink">
-                {[result.upiDetails.tn, result.upiDetails.mc]
-                  .filter(Boolean)
-                  .join(" • ") || "—"}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+          );
+        })()}
 
       {/* Key Evidence Signals & Recommended Steps */}
       <div className="grid gap-3 sm:grid-cols-2">

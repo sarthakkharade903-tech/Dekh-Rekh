@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useUnityVault } from "@/components/UnityVaultProvider";
 import {
+  AUTH_COPY,
   LANGUAGE_LABELS,
   pickText,
   PWA_INSTALL_COPY,
@@ -72,8 +73,18 @@ export function SettingsView() {
   const [updatingPass, setUpdatingPass] = useState(false);
   const [passFeedback, setPassFeedback] = useState<{
     type: "error" | "success";
+    kind?: "length" | "mismatch" | "other" | "success";
     message: string;
   } | null>(null);
+
+  const syncPasswordFeedback = (nextNew: string, nextConfirm: string) => {
+    setPassFeedback((prev) => {
+      if (!prev || prev.type !== "error") return prev;
+      if (prev.kind === "mismatch" && nextNew === nextConfirm) return null;
+      if (prev.kind === "length" && nextNew.length >= 6) return null;
+      return prev;
+    });
+  };
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -128,7 +139,8 @@ export function SettingsView() {
     if (newPassword.length < 6) {
       setPassFeedback({
         type: "error",
-        message: "Password must be at least 6 characters.",
+        kind: "length",
+        message: pickText(UI_COPY.passwordMinLengthError, language),
       });
       return;
     }
@@ -136,6 +148,7 @@ export function SettingsView() {
     if (newPassword !== confirmPassword) {
       setPassFeedback({
         type: "error",
+        kind: "mismatch",
         message: pickText(UI_COPY.passwordMismatchError, language),
       });
       return;
@@ -149,18 +162,20 @@ export function SettingsView() {
       });
 
       if (error) {
-        setPassFeedback({ type: "error", message: error.message });
+        setPassFeedback({ type: "error", kind: "other", message: error.message });
       } else {
         setNewPassword("");
         setConfirmPassword("");
         setPassFeedback({
           type: "success",
+          kind: "success",
           message: pickText(UI_COPY.passwordUpdatedMsg, language),
         });
       }
     } catch (err) {
       setPassFeedback({
         type: "error",
+        kind: "other",
         message:
           err instanceof Error ? err.message : "Could not update password.",
       });
@@ -339,8 +354,12 @@ export function SettingsView() {
                 required
                 minLength={6}
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min 6 characters"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewPassword(val);
+                  syncPasswordFeedback(val, confirmPassword);
+                }}
+                placeholder={pickText(AUTH_COPY.passwordMinPlaceholder, language)}
                 className="h-11 w-full rounded-xl border border-border-warm bg-canvas px-3.5 text-sm text-ink focus:border-indigo-brand focus:outline-none"
               />
             </div>
@@ -358,7 +377,11 @@ export function SettingsView() {
                 required
                 minLength={6}
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setConfirmPassword(val);
+                  syncPasswordFeedback(newPassword, val);
+                }}
                 placeholder="••••••••"
                 className="h-11 w-full rounded-xl border border-border-warm bg-canvas px-3.5 text-sm text-ink focus:border-indigo-brand focus:outline-none"
               />

@@ -49,6 +49,20 @@ export function normalizePhoneDigits(phone: string): {
   const trimmed = phone.trim();
   const digitsOnly = trimmed.replace(/\D/g, "");
   if (
+    (trimmed.startsWith("+") && !trimmed.startsWith("+91")) ||
+    (digitsOnly.startsWith("00") &&
+      !digitsOnly.startsWith("0091") &&
+      digitsOnly.length >= 9)
+  ) {
+    return {
+      raw: trimmed,
+      digitsOnly,
+      last10: null,
+      formatted91: null,
+      series: "international",
+    };
+  }
+  if (
     digitsOnly.startsWith("1800") ||
     digitsOnly.startsWith("911800") ||
     digitsOnly.startsWith("1860") ||
@@ -80,10 +94,7 @@ export function normalizePhoneDigits(phone: string): {
       series: "140-promo",
     };
   }
-  if (
-    (trimmed.startsWith("+") && !trimmed.startsWith("+91")) ||
-    (digitsOnly.length >= 11 && !digitsOnly.startsWith("91"))
-  ) {
+  if (digitsOnly.length >= 11 && !digitsOnly.startsWith("91")) {
     return {
       raw: trimmed,
       digitsOnly,

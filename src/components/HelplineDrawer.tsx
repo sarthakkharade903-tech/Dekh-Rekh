@@ -2095,50 +2095,55 @@ export function SafetyHelplineWorkspace({
                 </div>
               </div>
             )}
-
-            {/* Golden-Hour 1930 Emergency Card (Shown Inline When Active) */}
-            {emergencyActive && (
-              <div className="space-y-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-extrabold text-red-900 sm:text-sm">
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
-                    <span>{vCopy.emergencyTitle}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setEmergencyActive(false)}
-                    className="rounded-lg p-1 text-red-700 hover:bg-red-100"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href="tel:1930"
-                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-700 px-3 py-2 text-xs font-extrabold text-white hover:bg-red-800"
-                  >
-                    <Phone className="h-3.5 w-3.5" />
-                    <span>{vCopy.dial1930Btn}</span>
-                  </a>
-                  <button
-                    type="button"
-                    disabled={sosSending || sosConfirmed}
-                    onClick={() => void handleTriggerCallSos()}
-                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 py-2 text-xs font-extrabold text-red-900 hover:bg-red-100 disabled:opacity-65"
-                  >
-                    <Siren className="h-3.5 w-3.5 text-red-600" />
-                    <span>
-                      {sosConfirmed
-                        ? vCopy.sosSentSuccess
-                        : sosSending
-                          ? "Sending..."
-                          : vCopy.sendSosFamilyBtn}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
+
+          {/* Pinned Golden-Hour 1930 Emergency Card (Always Visible Outside Scrollable Chat) */}
+          {emergencyActive && (
+            <div
+              role="region"
+              aria-label={vCopy.emergencyTitle}
+              className="mx-3 mb-2 shrink-0 space-y-2 rounded-2xl border-2 border-red-300 bg-red-50 p-3 shadow-sm sm:mx-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2 text-xs font-extrabold text-red-900 sm:text-sm">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+                  <span className="truncate">{vCopy.emergencyTitle}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEmergencyActive(false)}
+                  aria-label="Close emergency actions"
+                  className="shrink-0 rounded-lg p-1 text-red-700 hover:bg-red-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href="tel:1930"
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-700 px-3 py-2 text-xs font-extrabold text-white hover:bg-red-800"
+                >
+                  <Phone className="h-3.5 w-3.5 shrink-0" />
+                  <span>{vCopy.dial1930Btn}</span>
+                </a>
+                <button
+                  type="button"
+                  disabled={sosSending || sosConfirmed}
+                  onClick={() => void handleTriggerCallSos()}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 py-2 text-xs font-extrabold text-red-900 hover:bg-red-100 disabled:opacity-65"
+                >
+                  <Siren className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                  <span>
+                    {sosConfirmed
+                      ? vCopy.sosSentSuccess
+                      : sosSending
+                        ? "Sending..."
+                        : vCopy.sendSosFamilyBtn}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Pinned Bottom Quick Chips Strip + Always-Accessible Text Input */}
           <div className="shrink-0 border-t border-border-warm bg-surface">

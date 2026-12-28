@@ -112,7 +112,7 @@ export default function SignupPage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Sunita Deshmukh"
+                placeholder={pickText(AUTH_COPY.fullNamePlaceholder, language)}
                 className="h-11 w-full rounded-xl border border-border-warm bg-canvas pr-4 pl-10 text-sm text-ink focus:border-indigo-brand focus:outline-none"
               />
             </div>
@@ -155,10 +155,17 @@ export default function SignupPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 6 characters"
+                placeholder={pickText(AUTH_COPY.passwordMinPlaceholder, language)}
+                aria-describedby="signup-password-hint"
                 className="h-11 w-full rounded-xl border border-border-warm bg-canvas pr-4 pl-10 text-sm text-ink focus:border-indigo-brand focus:outline-none"
               />
             </div>
+            <p
+              id="signup-password-hint"
+              className="mt-1 text-xs text-ink-muted"
+            >
+              {pickText(AUTH_COPY.passwordRequirementHint, language)}
+            </p>
           </div>
 
           <div>
@@ -215,7 +222,7 @@ export default function SignupPage() {
           href="/privacy"
           className="font-bold text-indigo-brand underline underline-offset-4 hover:text-saffron-brand"
         >
-          Privacy Policy
+          {pickText(AUTH_COPY.privacyPolicyLink, language)}
         </Link>
       </p>
     </div>

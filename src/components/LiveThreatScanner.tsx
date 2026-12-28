@@ -16,6 +16,7 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [senderLabel, setSenderLabel] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<AnalysisPipelineResult | null>(null);
 
@@ -141,7 +142,16 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
                 accept=".png,.jpg,.jpeg,.webp,.pdf,.mp3,.wav,.m4a,.ogg,.webm,image/*,application/pdf,audio/*"
                 onChange={(e) => {
                   const files = e.target.files ? Array.from(e.target.files) : [];
-                  setSelectedFiles(files.slice(0, 1));
+                  e.target.value = "";
+                  if (files.length > 1) {
+                    setSelectedFiles([files[0]]);
+                    setFileError(
+                      `Quick Scanner supports 1 attachment per check. Attached "${files[0].name}" and skipped ${files.slice(1).map((f) => f.name).join(", ")}.`
+                    );
+                  } else {
+                    setFileError(null);
+                    setSelectedFiles(files);
+                  }
                 }}
                 className="hidden"
               />
@@ -149,7 +159,10 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
             {selectedFiles.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSelectedFiles([])}
+                onClick={() => {
+                  setSelectedFiles([]);
+                  setFileError(null);
+                }}
                 className="text-xs font-bold text-red-700 hover:underline"
               >
                 Clear file
@@ -174,6 +187,11 @@ export function LiveThreatScanner({ onClose }: { onClose: () => void }) {
             </span>
           </button>
         </div>
+        {fileError && (
+          <p role="alert" className="text-xs font-semibold text-amber-900">
+            {fileError}
+          </p>
+        )}
       </form>
 
       {result && <AnalysisResultCard result={result} />}

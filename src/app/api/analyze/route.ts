@@ -165,7 +165,15 @@ export async function POST(request: Request) {
       bypassCache = Boolean(body.bypassCache);
       saveSafeScan = Boolean(body.saveSafeScan);
 
-      for (const att of (body.attachments ?? []).slice(0, MAX_ATTACHMENTS)) {
+      const incomingAttachments = body.attachments ?? [];
+      if (incomingAttachments.length > MAX_ATTACHMENTS) {
+        return NextResponse.json(
+          { error: `Maximum ${MAX_ATTACHMENTS} files allowed per scan.` },
+          { status: 400 }
+        );
+      }
+
+      for (const att of incomingAttachments) {
         if (!att?.dataBase64 || !att?.mimeType) continue;
         const mime = normalizeMime(att.mimeType, att.fileName);
         if (!ALLOWED_MIME_TYPES.has(mime)) {

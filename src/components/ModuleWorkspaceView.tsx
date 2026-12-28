@@ -40,7 +40,7 @@ import {
 } from "@/data/translations";
 import { decodeQrFromImageFile } from "@/lib/qrImageDecode";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
-import { extractLocalQrTarget } from "@/lib/upiPreview";
+import { extractLocalQrTarget, parseUpiAmount } from "@/lib/upiPreview";
 import type { ModuleSlug } from "@/types/unityvault";
 
 const TEST_MESSAGE_SAMPLES = [
@@ -100,6 +100,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
   const [sampleInput, setSampleInput] = useState("");
   const [senderInput, setSenderInput] = useState("");
   const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
+  const [fileLimitError, setFileLimitError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const [qrInput, setQrInput] = useState("");
@@ -167,10 +168,31 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
     return res;
   };
 
+  const MAX_MESSAGE_FILES = 3;
+
   const appendFiles = (incoming: FileList | File[]) => {
     const arr = Array.from(incoming).filter((f) => f.size > 0);
     if (arr.length === 0) return;
-    setQueuedFiles((prev) => [...prev, ...arr].slice(0, 3));
+
+    const remaining = MAX_MESSAGE_FILES - queuedFiles.length;
+    if (remaining <= 0) {
+      const skippedNames = arr.map((f) => f.name).join(", ");
+      setFileLimitError(
+        `Maximum ${MAX_MESSAGE_FILES} attachments allowed. Removed extra file(s): ${skippedNames}. Remove an existing file to add another.`
+      );
+      return;
+    }
+    if (arr.length > remaining) {
+      const accepted = arr.slice(0, remaining);
+      const skipped = arr.slice(remaining);
+      setQueuedFiles((prev) => [...prev, ...accepted]);
+      setFileLimitError(
+        `Maximum ${MAX_MESSAGE_FILES} attachments allowed. Kept your existing ${queuedFiles.length} file(s), added ${accepted.length}, and skipped: ${skipped.map((f) => f.name).join(", ")}.`
+      );
+      return;
+    }
+    setFileLimitError(null);
+    setQueuedFiles((prev) => [...prev, ...arr]);
   };
 
   const handlePasteMedia = async (
@@ -246,9 +268,9 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
     qrTarget.kind === "upi"
       ? qrTarget.upi
       : analysisResult?.upiDetails ?? null;
-  const lockedAmountNum = upiFromAnalysisOrText?.am
-    ? Number.parseFloat(upiFromAnalysisOrText.am)
-    : 0;
+  const parsedPreviewAmount = upiFromAnalysisOrText
+    ? parseUpiAmount(upiFromAnalysisOrText.am, upiFromAnalysisOrText.cu)
+    : null;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 pb-24 sm:px-6 sm:pb-20">
@@ -435,11 +457,12 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         setQueuedFiles((prev) =>
                           prev.filter((_, i) => i !== idx)
-                        )
-                      }
+                        );
+                        setFileLimitError(null);
+                      }}
                       aria-label="Remove attachment"
                       className="rounded-lg p-1 text-ink-muted hover:bg-red-50 hover:text-red-700"
                     >
@@ -447,6 +470,23 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {fileLimitError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950"
+              >
+                <span>{fileLimitError}</span>
+                <button
+                  type="button"
+                  onClick={() => setFileLimitError(null)}
+                  aria-label="Dismiss attachment error"
+                  className="shrink-0 rounded p-0.5 text-amber-800 hover:bg-amber-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 
@@ -524,7 +564,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
               }`}
             >
               <Upload className="h-4 w-4" />
-              <span>Attach Screenshot / PDF (Max 3)</span>
+              <span>Attach Screenshot / PDF ({queuedFiles.length}/3)</span>
               <input
                 type="file"
                 multiple
@@ -761,18 +801,22 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                   </div>
                   <div
                     className={`flex items-center justify-between gap-2 rounded-xl p-3 ${
-                      lockedAmountNum > 0
+                      parsedPreviewAmount?.status === "positive"
                         ? "bg-red-50 text-red-900"
-                        : "bg-emerald-50 text-emerald-950"
+                        : parsedPreviewAmount?.status === "invalid"
+                          ? "bg-amber-50 text-amber-950"
+                          : "bg-emerald-50 text-emerald-950"
                     }`}
                   >
                     <span className="font-semibold">
                       {pickText(MODULE_WORKSPACE_COPY.qrAmLabel, language)}
                     </span>
                     <span className="font-mono font-extrabold">
-                      {upiFromAnalysisOrText.am
-                        ? `${upiFromAnalysisOrText.cu ?? "INR"} ${upiFromAnalysisOrText.am}`
-                        : "Open (No locked debit)"}
+                      {parsedPreviewAmount?.status === "invalid"
+                        ? `Invalid (${parsedPreviewAmount.rawAmount})`
+                        : parsedPreviewAmount?.formatted
+                          ? parsedPreviewAmount.formatted
+                          : "Open (No locked debit)"}
                     </span>
                   </div>
                   {(upiFromAnalysisOrText.tn || upiFromAnalysisOrText.mc) && (
@@ -853,11 +897,22 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
               )}
             </div>
 
-            {lockedAmountNum > 0 ? (
+            {parsedPreviewAmount?.status === "positive" &&
+            parsedPreviewAmount.formatted ? (
               <div className="rounded-2xl border border-red-300 bg-red-50 p-4 text-xs font-bold leading-relaxed text-red-900">
-                ⚠️ Warning: Scanning this QR and entering your UPI PIN DEDUCTS ₹
-                {upiFromAnalysisOrText?.am}! Never scan a QR to receive money or
+                ⚠️ Warning: Approving this QR with your UPI PIN DEDUCTS{" "}
+                {parsedPreviewAmount.formatted}. Scanning a QR alone does NOT
+                send money — never approve or enter your PIN to receive money or
                 cashback.
+              </div>
+            ) : parsedPreviewAmount?.status === "invalid" ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs font-bold leading-relaxed text-amber-950"
+              >
+                ⚠️ Invalid or malformed amount (&ldquo;
+                {parsedPreviewAmount.rawAmount}&rdquo;). Cannot determine a
+                reliable debit amount — do NOT approve this QR payment.
               </div>
             ) : (
               <div className="rounded-2xl border border-saffron-brand/40 bg-saffron-tint/70 p-4 text-xs leading-relaxed text-amber-950">
