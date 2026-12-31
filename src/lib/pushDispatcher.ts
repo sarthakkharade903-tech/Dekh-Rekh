@@ -29,12 +29,65 @@ function pickLocalized(text: LocalizedText, lang: Language): string {
   return text[lang] || text.en;
 }
 
+export interface FamilyLinkRoutingRow {
+  requester_id: string | null;
+  member_id: string | null;
+  status: string;
+  requester_shares: boolean;
+  member_shares: boolean;
+}
+
+/**
+ * Computes exact push recipients in both link directions.
+ * Always includes the threat owner's own account; adds a peer ONLY when the link
+ * is `active` AND the owner's own sharing flag for that direction is `true`.
+ */
+export function resolvePushRecipientIds(params: {
+  ownerUserId: string;
+  shouldNotifyFamily: boolean;
+  links: FamilyLinkRoutingRow[];
+}): { recipientIds: string[]; familyRecipientIds: string[] } {
+  const recipientSet = new Set<string>([params.ownerUserId]);
+  const familySet = new Set<string>();
+
+  if (params.shouldNotifyFamily) {
+    for (const link of params.links) {
+      if (link.status !== "active") continue;
+      if (
+        link.requester_id === params.ownerUserId &&
+        link.requester_shares === true &&
+        link.member_id &&
+        link.member_id !== params.ownerUserId
+      ) {
+        recipientSet.add(link.member_id);
+        familySet.add(link.member_id);
+      } else if (
+        link.member_id === params.ownerUserId &&
+        link.member_shares === true &&
+        link.requester_id &&
+        link.requester_id !== params.ownerUserId
+      ) {
+        recipientSet.add(link.requester_id);
+        familySet.add(link.requester_id);
+      }
+    }
+  }
+
+  return {
+    recipientIds: Array.from(recipientSet),
+    familyRecipientIds: Array.from(familySet),
+  };
+}
+
 export interface PushDispatchSummary {
   configured: boolean;
   schemaMissing?: boolean;
   recipientsCount: number;
+  familyRecipientsCount: number;
   subscriptionsCount: number;
   sent: number;
+  ownerSent: number;
+  familySent: number;
   failed: number;
   pruned: number;
 }
@@ -53,49 +106,45 @@ export async function dispatchThreatPushNotifications(params: {
     return {
       configured: false,
       recipientsCount: 0,
+      familyRecipientsCount: 0,
       subscriptionsCount: 0,
       sent: 0,
+      ownerSent: 0,
+      familySent: 0,
       failed: 0,
       pruned: 0,
     };
   }
 
   const admin = createAdminClient();
-  const recipientIds = new Set<string>([params.ownerUserId]);
 
   // Risk-Level Routing:
   // Low (0-34) warns ONLY the protected member;
   // Medium / High / Critical (or SOS) simultaneously alerts linked family protectors.
   const shouldNotifyFamily =
-    params.isSos || params.forceNotifyFamily || params.riskLevel !== "low";
+    Boolean(params.isSos) ||
+    Boolean(params.forceNotifyFamily) ||
+    params.riskLevel !== "low";
 
+  let links: FamilyLinkRoutingRow[] = [];
   if (shouldNotifyFamily) {
-    const { data: links } = await admin
+    const { data: linkRows } = await admin
       .from("family_links")
-      .select("requester_id, member_id, requester_shares, member_shares")
+      .select("requester_id, member_id, status, requester_shares, member_shares")
       .eq("status", "active")
       .or(
         `requester_id.eq.${params.ownerUserId},member_id.eq.${params.ownerUserId}`
       );
-
-    for (const link of links ?? []) {
-      if (
-        link.requester_id === params.ownerUserId &&
-        link.requester_shares &&
-        link.member_id
-      ) {
-        recipientIds.add(link.member_id);
-      } else if (
-        link.member_id === params.ownerUserId &&
-        link.member_shares &&
-        link.requester_id
-      ) {
-        recipientIds.add(link.requester_id);
-      }
-    }
+    links = (linkRows ?? []) as FamilyLinkRoutingRow[];
   }
 
-  const recipientArray = Array.from(recipientIds);
+  const { recipientIds: recipientArray, familyRecipientIds } =
+    resolvePushRecipientIds({
+      ownerUserId: params.ownerUserId,
+      shouldNotifyFamily,
+      links,
+    });
+  const familyRecipientsCount = familyRecipientIds.length;
 
   // Fetch subscriptions safely (gracefully handles pre-migration state)
   const { data: subRows, error: subErr } = await admin
@@ -110,8 +159,11 @@ export async function dispatchThreatPushNotifications(params: {
       configured: true,
       schemaMissing: missing,
       recipientsCount: recipientArray.length,
+      familyRecipientsCount,
       subscriptionsCount: 0,
       sent: 0,
+      ownerSent: 0,
+      familySent: 0,
       failed: 0,
       pruned: 0,
     };
@@ -121,8 +173,11 @@ export async function dispatchThreatPushNotifications(params: {
     return {
       configured: true,
       recipientsCount: recipientArray.length,
+      familyRecipientsCount,
       subscriptionsCount: 0,
       sent: 0,
+      ownerSent: 0,
+      familySent: 0,
       failed: 0,
       pruned: 0,
     };
@@ -160,6 +215,8 @@ export async function dispatchThreatPushNotifications(params: {
 
   const staleIds: string[] = [];
   let sent = 0;
+  let ownerSent = 0;
+  let familySent = 0;
   let failed = 0;
 
   await Promise.allSettled(
@@ -201,6 +258,11 @@ export async function dispatchThreatPushNotifications(params: {
           { TTL: params.isSos ? 3600 : 1800, urgency: "high" }
         );
         sent += 1;
+        if (isFamilyMember) {
+          familySent += 1;
+        } else {
+          ownerSent += 1;
+        }
       } catch (err: unknown) {
         failed += 1;
         const statusCode =
@@ -221,8 +283,11 @@ export async function dispatchThreatPushNotifications(params: {
   return {
     configured: true,
     recipientsCount: recipientArray.length,
+    familyRecipientsCount,
     subscriptionsCount: subRows.length,
     sent,
+    ownerSent,
+    familySent,
     failed,
     pruned: staleIds.length,
   };

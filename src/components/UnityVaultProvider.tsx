@@ -10,7 +10,11 @@ import {
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { hasActiveFamilyRecipients } from "@/lib/familySharing";
+import {
+  buildShareResultToast,
+  getFamilySharingState,
+  hasActiveFamilyRecipients,
+} from "@/lib/familySharing";
 import { createClient } from "@/lib/supabase/client";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import {
@@ -753,7 +757,12 @@ export function UnityVaultProvider({
         const data = (await res.json()) as {
           ok?: boolean;
           threatId?: string;
-          pushSummary?: { sent?: number };
+          pushSummary?: {
+            sent?: number;
+            ownerSent?: number;
+            familySent?: number;
+            familyRecipientsCount?: number;
+          };
           error?: string;
         };
         if (!res.ok || !data.ok) {
@@ -761,14 +770,15 @@ export function UnityVaultProvider({
           return null;
         }
         await refreshWorkspace();
-        const pushed = data.pushSummary?.sent ?? 0;
         const hasRecipients = hasActiveFamilyRecipients(members);
+        const sharingState = hasRecipients
+          ? "sharing_active"
+          : getFamilySharingState(members);
         showToast(
-          pushed > 0
-            ? `Shared with family (${pushed} alert pop-up${pushed === 1 ? "" : "s"} sent)!`
-            : hasRecipients
-              ? "Shared in your Family Circle feed for verification."
-              : "Saved to your timeline. Link a family member in Family Circle to share alerts."
+          buildShareResultToast({
+            sharingState,
+            pushSummary: data.pushSummary,
+          })
         );
         return data.threatId ?? result.threatId ?? null;
       } catch {

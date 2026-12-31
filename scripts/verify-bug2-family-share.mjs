@@ -80,7 +80,7 @@ assert.ok(cardSrc.includes("SAVED_ONLY_NO_FAMILY_BTN"));
 
 const providerSrc = read("src/components/UnityVaultProvider.tsx");
 assert.ok(providerSrc.includes("hasActiveFamilyRecipients(members)"));
-assert.ok(providerSrc.includes("Link a family member in Family Circle to share alerts."));
+assert.ok(providerSrc.includes("buildShareResultToast("));
 console.log("[PASS] AnalysisResultCard and UnityVaultProvider gate family-shared wording on active recipients");
 
 console.log("\nALL 3 BUG-2 FAMILY-SHARING TESTS PASSED!");
