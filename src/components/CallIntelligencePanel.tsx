@@ -3,16 +3,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   Flag,
   FlaskConical,
   Mic,
+  Pencil,
   Phone,
   PhoneCall,
+  Plus,
   Radio,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
+  X,
 } from "lucide-react";
 import { RiskBadge } from "@/components/RiskBadge";
 import type { AnalyzePayload } from "@/components/UnityVaultProvider";
@@ -20,7 +25,7 @@ import { MODULE_WORKSPACE_COPY, pickText, UI_COPY } from "@/data/translations";
 import { analyzePhoneFormatAndSeries } from "@/lib/phoneSeries";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import { isUnknownCallerRecord } from "@/lib/unknownCaller";
-import type { Language, ScamNumberRecord } from "@/types/unityvault";
+import type { Language, RiskLevel, ScamNumberRecord } from "@/types/unityvault";
 
 const TEST_CALL_SAMPLES = [
   {
@@ -40,6 +45,17 @@ const TEST_CALL_SAMPLES = [
     number: "+91 14088 12345",
   },
 ];
+
+const SCAM_CATEGORIES = [
+  "Digital Arrest / Police / TRAI Impersonation",
+  "Fake Bank KYC / OTP / UPI Refund",
+  "Fake Electricity Disconnection Threat",
+  "Customs / FedEx Parcel Extortion",
+  "Unsolicited Loan / Telemarketing Spam",
+  "Demo / Custom Test Scam Number",
+];
+
+const RISK_LEVEL_OPTIONS: RiskLevel[] = ["critical", "high", "medium", "low"];
 
 export function CallIntelligencePanel({
   language,
@@ -75,12 +91,21 @@ export function CallIntelligencePanel({
   const [loadingDirectory, setLoadingDirectory] = useState(true);
 
   const [showReportForm, setShowReportForm] = useState(false);
-  const [reportCategory, setReportCategory] = useState(
-    "Suspicious Impersonation / Scam Call"
-  );
+  const [reportPhoneInput, setReportPhoneInput] = useState("");
+  const [reportCategory, setReportCategory] = useState(SCAM_CATEGORIES[0]);
+  const [reportRiskLevel, setReportRiskLevel] = useState<RiskLevel>("critical");
   const [reportNotes, setReportNotes] = useState("");
   const [reporting, setReporting] = useState(false);
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPhone, setEditPhone] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editRiskLevel, setEditRiskLevel] = useState<RiskLevel>("high");
+  const [editNotes, setEditNotes] = useState("");
+  const [editVerified, setEditVerified] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadDirectory = useCallback(async () => {
     try {
@@ -131,9 +156,19 @@ export function CallIntelligencePanel({
           ? "border-emerald-300 bg-emerald-50 text-emerald-950"
           : "border-border-warm bg-canvas text-ink";
 
+  const openReportModalForm = (prefill?: string) => {
+    const candidate = (prefill ?? phoneInput).trim();
+    if (candidate) {
+      setReportPhoneInput(candidate);
+    }
+    setReportFeedback(null);
+    setShowReportForm(true);
+  };
+
   const handleReportNumber = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phoneInput.trim() || reporting) return;
+    const targetNumber = (reportPhoneInput || phoneInput).trim();
+    if (!targetNumber || reporting) return;
     setReporting(true);
     setReportFeedback(null);
     try {
@@ -141,8 +176,9 @@ export function CallIntelligencePanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phoneNumber: phoneInput.trim(),
+          phoneNumber: targetNumber,
           category: reportCategory,
+          riskLevel: reportRiskLevel,
           notes: reportNotes.trim() || undefined,
         }),
       });
@@ -156,10 +192,11 @@ export function CallIntelligencePanel({
       } else {
         setReportFeedback(
           data.incremented
-            ? "Report recorded — existing fraud counter incremented."
-            : "Added number to community fraud caller directory."
+            ? "Existing fraud entry updated & synced to Android Call Shield."
+            : "Number added to Fraud Caller Directory — paired Android phones will warn automatically."
         );
         setReportNotes("");
+        setReportPhoneInput("");
         setShowReportForm(false);
         await loadDirectory();
       }
@@ -167,6 +204,72 @@ export function CallIntelligencePanel({
       setReportFeedback("Network error reporting number.");
     } finally {
       setReporting(false);
+    }
+  };
+
+  const startEditing = (entry: ScamNumberRecord) => {
+    setEditingId(entry.id);
+    setEditPhone(entry.phoneNumber);
+    setEditCategory(entry.category);
+    setEditRiskLevel(entry.riskLevel);
+    setEditNotes(entry.notes || "");
+    setEditVerified(Boolean(entry.isVerifiedScam));
+    setReportFeedback(null);
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    if (savingEdit || !editPhone.trim()) return;
+    setSavingEdit(true);
+    setReportFeedback(null);
+    try {
+      const res = await fetch("/api/calls/report", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          phoneNumber: editPhone.trim(),
+          category: editCategory.trim() || SCAM_CATEGORIES[0],
+          riskLevel: editRiskLevel,
+          notes: editNotes.trim(),
+          isVerifiedScam: editVerified,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setReportFeedback(data.error || "Could not update fraud entry.");
+      } else {
+        setEditingId(null);
+        setReportFeedback("Updated Fraud Caller Directory entry.");
+        await loadDirectory();
+      }
+    } catch {
+      setReportFeedback("Network error updating entry.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteEntry = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    setReportFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/calls/report?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setReportFeedback(data.error || "Could not remove number.");
+      } else {
+        if (editingId === id) setEditingId(null);
+        setReportFeedback("Removed number from Fraud Caller Directory.");
+        await loadDirectory();
+      }
+    } catch {
+      setReportFeedback("Network error removing entry.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -291,65 +394,83 @@ export function CallIntelligencePanel({
                 );
               })()}
 
-            {phoneInput.trim() && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowReportForm((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-red-700 hover:underline"
-                >
-                  <Flag className="h-3.5 w-3.5" />
-                  <span>
-                    {showReportForm
-                      ? "Hide Report Form"
-                      : "Report This Number to Scam Directory"}
-                  </span>
-                </button>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (showReportForm) {
+                    setShowReportForm(false);
+                  } else {
+                    openReportModalForm();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+              >
+                <Flag className="h-3.5 w-3.5" />
+                <span>
+                  {showReportForm ? "Hide Report Form" : "Report Scam Number"}
+                </span>
+              </button>
+              <span className="text-[11px] font-medium text-ink-muted">
+                Protects linked family Android phones automatically
+              </span>
+            </div>
 
-            {showReportForm && phoneInput.trim() && (
+            {showReportForm && (
               <form
                 onSubmit={handleReportNumber}
                 className="space-y-2.5 rounded-2xl border border-red-200 bg-red-50/70 p-3.5 text-xs"
               >
                 <div className="font-bold text-red-950">
-                  Report {seriesInfo.normalizedDisplay || phoneInput}
+                  Add / Report Number to Live Fraud Directory
                 </div>
-                <select
-                  value={reportCategory}
-                  onChange={(e) => setReportCategory(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-red-200 bg-surface px-2.5 font-medium text-ink focus:outline-none"
-                >
-                  <option value="Digital Arrest / Police / TRAI Impersonation">
-                    Digital Arrest / Police / TRAI Impersonation
-                  </option>
-                  <option value="Fake Bank KYC / OTP / UPI Refund">
-                    Fake Bank KYC / OTP / UPI Refund
-                  </option>
-                  <option value="Fake Electricity Disconnection Threat">
-                    Fake Electricity Disconnection Threat
-                  </option>
-                  <option value="Customs / FedEx Parcel Extortion">
-                    Customs / FedEx Parcel Extortion
-                  </option>
-                  <option value="Unsolicited Loan / Telemarketing Spam">
-                    Unsolicited Loan / Telemarketing Spam
-                  </option>
-                </select>
+                <input
+                  type="tel"
+                  required
+                  value={reportPhoneInput}
+                  onChange={(e) => setReportPhoneInput(e.target.value)}
+                  placeholder="Phone number (e.g. +91 98765 43210)"
+                  className="h-9 w-full rounded-xl border border-red-200 bg-surface px-3 font-mono text-ink focus:outline-none"
+                />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <select
+                    value={reportCategory}
+                    onChange={(e) => setReportCategory(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-red-200 bg-surface px-2.5 font-medium text-ink focus:outline-none"
+                  >
+                    {SCAM_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={reportRiskLevel}
+                    onChange={(e) =>
+                      setReportRiskLevel(e.target.value as RiskLevel)
+                    }
+                    className="h-9 w-full rounded-xl border border-red-200 bg-surface px-2.5 font-bold uppercase text-ink focus:outline-none"
+                  >
+                    {RISK_LEVEL_OPTIONS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        Risk: {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <input
                   type="text"
                   value={reportNotes}
                   onChange={(e) => setReportNotes(e.target.value)}
-                  placeholder="Optional note (e.g., threatened SIM cut unless AnyDesk installed)"
+                  placeholder="Optional note (e.g., demo test / threatened SIM cut)"
                   className="h-9 w-full rounded-xl border border-red-200 bg-surface px-3 text-ink focus:outline-none"
                 />
                 <button
                   type="submit"
-                  disabled={reporting}
+                  disabled={reporting || !reportPhoneInput.trim()}
                   className="rounded-xl bg-red-600 px-3.5 py-2 font-bold text-white hover:bg-red-700 disabled:opacity-60"
                 >
-                  {reporting ? "Submitting..." : "Submit Community Report"}
+                  {reporting ? "Saving..." : "Save to Fraud Caller Directory"}
                 </button>
               </form>
             )}
@@ -421,7 +542,7 @@ export function CallIntelligencePanel({
         </div>
       </section>
 
-      {/* Row 2: Recorded Call / Voice Note Analyzer + Live Scam Directory */}
+      {/* Row 2: Recorded Call / Voice Note Analyzer + Editable Fraud Caller Directory */}
       <section className="grid gap-6 lg:grid-cols-2">
         <div className="flex flex-col justify-between space-y-4 rounded-3xl border border-border-warm bg-surface p-6">
           <div className="space-y-3">
@@ -496,71 +617,194 @@ export function CallIntelligencePanel({
           </div>
         </div>
 
-        {/* Known Scam Caller Directory */}
+        {/* Editable Fraud Caller Directory */}
         <div className="space-y-3 rounded-3xl border border-border-warm bg-surface p-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-extrabold text-ink">
-              {pickText(
-                {
-                  en: "Reported Fraud Caller Directory",
-                  hi: "रिपोर्ट किए गए फ़र्ज़ी कॉलर्स की सूची",
-                  mr: "तक्रार केलेल्या फसव्या कॉलर्सची यादी",
-                },
-                language
-              )}
-            </h2>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted">
-              <PhoneCall className="h-3.5 w-3.5 text-saffron-brand" />
-              {directoryNumbers.length} listed
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-extrabold text-ink">
+                {pickText(
+                  {
+                    en: "Reported Fraud Caller Directory",
+                    hi: "रिपोर्ट किए गए फ़र्ज़ी कॉलर्स की सूची",
+                    mr: "तक्रार केलेल्या फसव्या कॉलर्सची यादी",
+                  },
+                  language
+                )}
+              </h2>
+              <p className="text-[11px] text-ink-muted">
+                Shared across linked family shields — add/edit demo or real scam numbers anytime.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted">
+                <PhoneCall className="h-3.5 w-3.5 text-saffron-brand" />
+                {directoryNumbers.length} listed
+              </span>
+              <button
+                type="button"
+                onClick={() => openReportModalForm("")}
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-brand px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-soft"
+              >
+                <Plus className="h-3.5 w-3.5 text-saffron-bright" />
+                <span>Add Number</span>
+              </button>
+            </div>
           </div>
 
-          <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
             {loadingDirectory ? (
               <div className="rounded-xl bg-canvas p-4 text-center text-xs text-ink-muted">
                 Loading verified directory...
               </div>
             ) : directoryNumbers.length === 0 ? (
               <div className="rounded-xl bg-canvas p-4 text-center text-xs text-ink-muted">
-                No fraud numbers logged yet.
+                No fraud numbers logged yet. Click Add Number to add one.
               </div>
             ) : (
-              directoryNumbers.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-border-warm bg-canvas px-3.5 py-2.5 text-xs"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono font-extrabold text-ink">
-                        {entry.phoneNumber}
-                      </span>
-                      <RiskBadge level={entry.riskLevel} />
-                      <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
-                        {entry.reportCount} reports
-                      </span>
+              directoryNumbers.map((entry) => {
+                const isEditing = editingId === entry.id;
+                if (isEditing) {
+                  return (
+                    <div
+                      key={entry.id}
+                      className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-tint/35 p-3 text-xs"
+                    >
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <input
+                          type="tel"
+                          value={editPhone}
+                          onChange={(e) => setEditPhone(e.target.value)}
+                          placeholder="Phone number"
+                          className="h-8 rounded-lg border border-border-warm bg-surface px-2.5 font-mono font-bold text-ink focus:outline-none"
+                        />
+                        <select
+                          value={editRiskLevel}
+                          onChange={(e) =>
+                            setEditRiskLevel(e.target.value as RiskLevel)
+                          }
+                          className="h-8 rounded-lg border border-border-warm bg-surface px-2 font-bold uppercase text-ink focus:outline-none"
+                        >
+                          {RISK_LEVEL_OPTIONS.map((lvl) => (
+                            <option key={lvl} value={lvl}>
+                              {lvl}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <input
+                        type="text"
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        placeholder="Category"
+                        className="h-8 w-full rounded-lg border border-border-warm bg-surface px-2.5 text-ink focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={editNotes}
+                        onChange={(e) => setEditNotes(e.target.value)}
+                        placeholder="Notes"
+                        className="h-8 w-full rounded-lg border border-border-warm bg-surface px-2.5 text-ink focus:outline-none"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <label className="inline-flex items-center gap-1.5 font-semibold text-ink-secondary">
+                          <input
+                            type="checkbox"
+                            checked={editVerified}
+                            onChange={(e) => setEditVerified(e.target.checked)}
+                          />
+                          Verified Scam
+                        </label>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            disabled={savingEdit}
+                            onClick={() => void handleSaveEdit(entry.id)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>{savingEdit ? "Saving..." : "Save"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingEdit}
+                            onClick={() => setEditingId(null)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-surface px-2.5 py-1 font-bold text-ink-secondary hover:bg-subtle"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            <span>Cancel</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <div className="truncate font-semibold text-ink-secondary">
-                      {entry.category}
+                  );
+                }
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-border-warm bg-canvas px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-extrabold text-ink">
+                          {entry.phoneNumber}
+                        </span>
+                        <RiskBadge level={entry.riskLevel} />
+                        <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
+                          {entry.reportCount} reports
+                        </span>
+                        {entry.isVerifiedScam && (
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
+                            Verified
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate font-semibold text-ink-secondary">
+                        {entry.category}
+                      </div>
+                      {entry.notes && (
+                        <div className="truncate text-[11px] text-ink-muted">
+                          {entry.notes}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={analyzing}
+                        onClick={() => {
+                          setPhoneInput(entry.phoneNumber);
+                          void onRunAnalysis({
+                            source: "call",
+                            phoneNumber: entry.phoneNumber,
+                            text: `Incoming call check for number ${entry.phoneNumber}`,
+                          });
+                        }}
+                        className="rounded-lg border border-indigo-brand/25 bg-surface px-2.5 py-1.5 font-bold text-indigo-brand hover:bg-indigo-tint/40"
+                      >
+                        Inspect
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${entry.phoneNumber}`}
+                        onClick={() => startEditing(entry)}
+                        className="rounded-lg border border-border-warm bg-surface p-1.5 text-ink-secondary hover:bg-subtle hover:text-indigo-brand"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${entry.phoneNumber}`}
+                        disabled={deletingId === entry.id}
+                        onClick={() => void handleDeleteEntry(entry.id)}
+                        className="rounded-lg border border-border-warm bg-surface p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => {
-                      setPhoneInput(entry.phoneNumber);
-                      void onRunAnalysis({
-                        source: "call",
-                        phoneNumber: entry.phoneNumber,
-                        text: `Incoming call check for number ${entry.phoneNumber}`,
-                      });
-                    }}
-                    className="shrink-0 rounded-lg border border-indigo-brand/25 bg-surface px-2.5 py-1.5 font-bold text-indigo-brand hover:bg-indigo-tint/40"
-                  >
-                    Inspect
-                  </button>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

@@ -74,7 +74,7 @@ const PRIVACY_PAGE_COPY: Record<Language, PrivacyPageCopy> = {
     back: "Back to App",
     packageLabel: "Package ID:",
     effectiveMeta:
-      "Effective Date: December 25, 2026 • Application: Dekh-Rekh (UnityVault) • Contact: support@dekhrekh.app",
+      "Effective Date: December 25, 2026 • Application: Dekh-Rekh (UnityVault) • Contact:",
     p1Title: "1. Private Messages Never Leave Untrusted Gates",
     p1Body:
       "Ordinary personal chats and standard bank transaction OTP notifications with zero links, APK references, or scam pressure are dropped locally in Stage 1 without external AI calls and are not written to the threat database. Before any suspicious text snippet is stored, OTPs, PINs, card digits, and Aadhaar numbers are automatically redacted.",
@@ -138,7 +138,7 @@ const PRIVACY_PAGE_COPY: Record<Language, PrivacyPageCopy> = {
     back: "ऐप पर लौटें",
     packageLabel: "पैकेज आईडी:",
     effectiveMeta:
-      "प्रभावी तिथि: 25 दिसंबर 2026 • एप्लिकेशन: Dekh-Rekh (UnityVault) • संपर्क: support@dekhrekh.app",
+      "प्रभावी तिथि: 25 दिसंबर 2026 • एप्लिकेशन: Dekh-Rekh (UnityVault) • संपर्क:",
     p1Title: "1. निजी संदेश कभी बाहरी AI तक नहीं जाते",
     p1Body:
       "सामान्य निजी चैट और ऐसे साधारण बैंक OTP संदेश जिनमें कोई लिंक, APK फ़ाइल या धोखाधड़ी का दबाव नहीं होता, उन्हें चरण 1 में स्थानीय स्तर पर ही छोड़ दिया जाता है—कोई बाहरी AI कॉल नहीं होता और न ही उन्हें थ्रेट डेटाबेस में सेव किया जाता है। किसी भी संदिग्ध टेक्स्ट को सेव करने से पहले OTP, PIN, कार्ड अंक और आधार नंबर अपने आप छिपा (redact) दिए जाते हैं।",
@@ -203,7 +203,7 @@ const PRIVACY_PAGE_COPY: Record<Language, PrivacyPageCopy> = {
     back: "अ‍ॅपवर परत जा",
     packageLabel: "पॅकेज आयडी:",
     effectiveMeta:
-      "लागू दिनांक: २५ डिसेंबर २०२६ • अ‍ॅप्लिकेशन: Dekh-Rekh (UnityVault) • संपर्क: support@dekhrekh.app",
+      "लागू दिनांक: २५ डिसेंबर २०२६ • अ‍ॅप्लिकेशन: Dekh-Rekh (UnityVault) • संपर्क:",
     p1Title: "1. खाजगी मेसेज कधीही बाहेरील AI पर्यंत जात नाहीत",
     p1Body:
       "सामान्य खाजगी चॅट्स आणि लिंक, APK किंवा फसवणुकीचा दबाव नसलेले साधे बँक OTP मेसेज टप्पा 1 मध्ये स्थानिक पातळीवरच वगळले जातात—बाहेरील AI कॉल होत नाही आणि डेटाबेसमध्ये जतनही केले जात नाहीत. कोणताही संशयास्पद मजकूर जतन करण्यापूर्वी OTP, PIN, कार्ड क्रमांक आणि आधार क्रमांक आपोआप लपवले (redact) जातात.",
@@ -300,7 +300,13 @@ export default function PrivacyPolicyPage() {
             {copy.subtitle}
           </p>
           <p className="text-xs font-semibold text-ink-muted">
-            {copy.effectiveMeta}
+            {copy.effectiveMeta}{" "}
+            <a
+              href="mailto:lawyerassist.team@gmail.com"
+              className="underline decoration-indigo-brand/30 underline-offset-2 hover:text-indigo-brand"
+            >
+              lawyerassist.team@gmail.com
+            </a>
           </p>
         </div>
       </section>
