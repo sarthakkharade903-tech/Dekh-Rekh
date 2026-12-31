@@ -38,6 +38,7 @@ import {
   pickText,
   UI_COPY,
 } from "@/data/translations";
+import { isAllowedMessageGuardAttachment } from "@/lib/attachmentValidation";
 import { decodeQrFromImageFile } from "@/lib/qrImageDecode";
 import type { AnalysisPipelineResult } from "@/lib/threat-engine/types";
 import {
@@ -176,27 +177,41 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
   const MAX_MESSAGE_FILES = 3;
 
   const appendFiles = (incoming: FileList | File[]) => {
-    const arr = Array.from(incoming).filter((f) => f.size > 0);
-    if (arr.length === 0) return;
+    const raw = Array.from(incoming).filter((f) => f.size > 0);
+    if (raw.length === 0) return;
+
+    const arr = raw.filter((f) => isAllowedMessageGuardAttachment(f));
+    const unsupported = raw.filter((f) => !isAllowedMessageGuardAttachment(f));
+    const unsupportedNote =
+      unsupported.length > 0
+        ? language === "hi"
+          ? `असमर्थित फ़ाइल हटाई गई: ${unsupported.map((f) => f.name).join(", ")}। केवल PNG, JPG, WEBP या PDF अपलोड करें।`
+          : language === "mr"
+            ? `असमर्थित फाइल नाकारली: ${unsupported.map((f) => f.name).join(", ")}. फक्त PNG, JPG, WEBP किंवा PDF अपलोड करा.`
+            : `Unsupported file type rejected: ${unsupported.map((f) => f.name).join(", ")}. Only PNG, JPG, WEBP screenshots or PDF files are allowed.`
+        : null;
+
+    if (arr.length === 0) {
+      if (unsupportedNote) setFileLimitError(unsupportedNote);
+      return;
+    }
 
     const remaining = MAX_MESSAGE_FILES - queuedFiles.length;
     if (remaining <= 0) {
       const skippedNames = arr.map((f) => f.name).join(", ");
-      setFileLimitError(
-        `Maximum ${MAX_MESSAGE_FILES} attachments allowed. Removed extra file(s): ${skippedNames}. Remove an existing file to add another.`
-      );
+      const limitMsg = `Maximum ${MAX_MESSAGE_FILES} attachments allowed. Removed extra file(s): ${skippedNames}. Remove an existing file to add another.`;
+      setFileLimitError(unsupportedNote ? `${unsupportedNote} ${limitMsg}` : limitMsg);
       return;
     }
     if (arr.length > remaining) {
       const accepted = arr.slice(0, remaining);
       const skipped = arr.slice(remaining);
       setQueuedFiles((prev) => [...prev, ...accepted]);
-      setFileLimitError(
-        `Maximum ${MAX_MESSAGE_FILES} attachments allowed. Kept your existing ${queuedFiles.length} file(s), added ${accepted.length}, and skipped: ${skipped.map((f) => f.name).join(", ")}.`
-      );
+      const limitMsg = `Maximum ${MAX_MESSAGE_FILES} attachments allowed. Kept your existing ${queuedFiles.length} file(s), added ${accepted.length}, and skipped: ${skipped.map((f) => f.name).join(", ")}.`;
+      setFileLimitError(unsupportedNote ? `${unsupportedNote} ${limitMsg}` : limitMsg);
       return;
     }
-    setFileLimitError(null);
+    setFileLimitError(unsupportedNote);
     setQueuedFiles((prev) => [...prev, ...arr]);
   };
 
