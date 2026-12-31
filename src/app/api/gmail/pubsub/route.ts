@@ -1,21 +1,18 @@
 import { NextResponse } from "next/server";
 import { syncGmailMessagesForUser } from "@/lib/gmail/client";
+import { verifyPubSubWebhookAuth } from "@/lib/pubsubAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
-    const expectedSecret = process.env.GMAIL_PUBSUB_SECRET?.trim();
-    if (expectedSecret) {
-      const url = new URL(request.url);
-      const tokenParam =
-        url.searchParams.get("token") ||
-        request.headers.get("x-pubsub-secret") ||
-        "";
-      if (tokenParam !== expectedSecret) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
+    const auth = verifyPubSubWebhookAuth(
+      request,
+      process.env.GMAIL_PUBSUB_SECRET
+    );
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const payload = (await request.json().catch(() => ({}))) as {
