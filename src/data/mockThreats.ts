@@ -15,9 +15,9 @@ export const PROTECTION_MODULES: ModuleMeta[] = [
       mr: "WhatsApp, SMS, स्क्रीनशॉट व बनावट बिल PDF तपासणी",
     },
     badgeText: {
-      en: "Auto-Protected",
-      hi: "स्वचालित सुरक्षा",
-      mr: "स्वयंचलित सुरक्षा",
+      en: "Manual / Share Check",
+      hi: "मैनुअल / शेयर जांच",
+      mr: "मॅन्युअल / शेअर तपासणी",
     },
     techSummary: {
       en: "Private personal chats stay on your phone; only suspicious messages, PDFs, or screenshots are checked.",

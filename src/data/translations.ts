@@ -290,14 +290,14 @@ export const UI_COPY = {
     mr: "व्यवस्थापन",
   },
   allClearTitle: {
-    en: "All Clear — Monitoring Active",
-    hi: "सब सुरक्षित — निगरानी सक्रिय",
-    mr: "सर्व सुरक्षित — देखरेख सक्रिय",
+    en: "No Flagged Alerts Yet",
+    hi: "अभी कोई अलर्ट दर्ज नहीं",
+    mr: "अद्याप कोणताही अलर्ट नोंदलेला नाही",
   },
   noAlertsFound: {
-    en: "No flagged threats recorded yet. Threats caught by your protection tools or shared by monitored family members will appear here.",
-    hi: "अभी तक कोई संदिग्ध खतरा दर्ज नहीं हुआ है। सुरक्षा टूल या जुड़े परिवार से मिलने वाले खतरे यहाँ दिखेंगे।",
-    mr: "अद्याप कोणताही संशयास्पद धोका नोंदवला गेलेला नाही. सुरक्षा साधनांमधील किंवा जोडलेल्या सदस्यांचे धोके येथे दिसतील.",
+    en: "No flagged threats recorded yet. Threats caught by your protection tools or shared by linked family members will appear here.",
+    hi: "अभी तक कोई संदिग्ध खतरा दर्ज नहीं हुआ है। सुरक्षा टूल या जुड़े परिवार के सदस्यों द्वारा साझा किए गए खतरे यहाँ दिखेंगे।",
+    mr: "अद्याप कोणताही संशयास्पद धोका नोंदवला गेलेला नाही. सुरक्षा साधनांमधील किंवा जोडलेल्या कुटुंबातील सदस्यांनी शेअर केलेले धोके येथे दिसतील.",
   },
   signalsCountSuffix: {
     en: "signals",

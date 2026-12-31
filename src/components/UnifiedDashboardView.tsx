@@ -217,10 +217,10 @@ export function UnifiedDashboardView() {
     }
     if (total > 0) {
       return language === "hi"
-        ? `${total} जांचे • सब सुरक्षित`
+        ? `${total} जांचे • कोई खुला नहीं`
         : language === "mr"
-          ? `${total} तपासले • सुरक्षित`
-          : `${total} Checked • Clear`;
+          ? `${total} तपासले • प्रलंबित नाही`
+          : `${total} Checked • None Open`;
     }
     return fallbackBadge;
   };
