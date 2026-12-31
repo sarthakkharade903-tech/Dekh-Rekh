@@ -108,6 +108,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
   const [dragActive, setDragActive] = useState(false);
 
   const [qrInput, setQrInput] = useState("");
+  const [qrError, setQrError] = useState<string | null>(null);
   const [qrFilePreview, setQrFilePreview] = useState<{
     name: string;
     url: string;
@@ -224,20 +225,43 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
 
   const handleQrFileAnalyze = async (file: File) => {
     setCameraOpenSlug(null);
-    if (file.type.startsWith("image/")) {
-      const nextUrl = URL.createObjectURL(file);
-      setQrFilePreview({ name: file.name, url: nextUrl });
+    // Clear previous QR payload and verdict immediately so an unreadable image can never reuse old results.
+    setQrInput("");
+    setAnalysisResult(null);
+    setQrError(null);
+
+    if (!file.type.startsWith("image/")) {
+      setQrFilePreview(null);
+      setQrError(
+        language === "hi"
+          ? `"${file.name}" समर्थित QR छवि नहीं है। कृपया PNG, JPG या WEBP छवि अपलोड करें।`
+          : language === "mr"
+            ? `"${file.name}" ही समर्थित QR इमेज नाही. कृपया PNG, JPG किंवा WEBP इमेज अपलोड करा.`
+            : `"${file.name}" is not a supported QR image. Please upload a PNG, JPG, or WEBP image.`
+      );
+      return;
     }
-    const decoded = file.type.startsWith("image/")
-      ? await decodeQrFromImageFile(file)
-      : null;
-    if (decoded) {
-      setQrInput(decoded);
+
+    const nextUrl = URL.createObjectURL(file);
+    setQrFilePreview({ name: file.name, url: nextUrl });
+
+    const decoded = await decodeQrFromImageFile(file);
+    if (!decoded) {
+      setQrError(
+        language === "hi"
+          ? `"${file.name}" से कोई QR कोड नहीं पढ़ा जा सका। कृपया साफ़, नज़दीकी छवि अपलोड करें या UPI/लिंक नीचे मैन्युअल रूप से पेस्ट करें।`
+          : language === "mr"
+            ? `"${file.name}" मधून कोणताही QR कोड वाचता आला नाही. कृपया स्पष्ट, जवळचा फोटो अपलोड करा किंवा UPI/लिंक खाली पेस्ट करा.`
+            : `Could not read a QR code from "${file.name}". Please upload a clearer, closer image or paste the UPI/link text manually.`
+      );
+      return;
     }
+
+    setQrInput(decoded);
     const res = await runLiveAnalysis({
       source: "qr",
-      text: decoded || qrInput.trim() || "Inspect uploaded QR code image",
-      qrString: decoded || undefined,
+      text: decoded,
+      qrString: decoded,
       files: [file],
       saveSafeScan: true,
     });
@@ -634,6 +658,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                         type="button"
                         onClick={() => {
                           setQrInput(s.value);
+                          setQrError(null);
                           setQrFilePreview(null);
                           setSampleMenuSlug(null);
                         }}
@@ -673,7 +698,10 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setQrFilePreview(null)}
+                  onClick={() => {
+                    setQrFilePreview(null);
+                    setQrError(null);
+                  }}
                   aria-label="Clear image preview"
                   className="rounded-lg p-1 text-ink-muted hover:bg-red-50 hover:text-red-700"
                 >
@@ -682,10 +710,30 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
               </div>
             )}
 
+            {qrError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900"
+              >
+                <span>{qrError}</span>
+                <button
+                  type="button"
+                  onClick={() => setQrError(null)}
+                  aria-label="Dismiss QR error"
+                  className="shrink-0 rounded p-0.5 text-red-700 hover:bg-red-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             <textarea
               rows={3}
               value={qrInput}
-              onChange={(e) => setQrInput(e.target.value)}
+              onChange={(e) => {
+                setQrInput(e.target.value);
+                if (qrError) setQrError(null);
+              }}
               placeholder="Paste upi://pay?pa=... or any https:// link from a QR code..."
               className="w-full rounded-2xl border border-border-warm bg-canvas p-3.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-indigo-brand focus:outline-none"
             />
@@ -696,6 +744,7 @@ export function ModuleWorkspaceView({ slug }: { slug: ModuleSlug }) {
                 onClose={() => setCameraOpenSlug(null)}
                 onDecoded={(decodedText) => {
                   setQrInput(decodedText);
+                  setQrError(null);
                   setQrFilePreview(null);
                   setCameraOpenSlug(null);
                   void runLiveAnalysis({
