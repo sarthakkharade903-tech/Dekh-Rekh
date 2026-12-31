@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  analyzePhoneFormatAndSeries,
+  buildPhoneMatchCandidates,
+} from "@/lib/phoneSeries";
 import { deleteVaultPaths } from "@/lib/scanVaultStorage";
+import { isMissingCreatedByColumn } from "@/lib/scamDirectoryAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -186,37 +191,67 @@ export async function PATCH(
       const processedFormatted = new Set<string>();
 
       for (const rawPhone of candidatePhones) {
+        const series = analyzePhoneFormatAndSeries(rawPhone);
+        if (
+          !series.digitsOnly ||
+          series.digitsOnly.length < 6 ||
+          series.kind === "1930-helpline" ||
+          series.kind === "1800-tollfree" ||
+          series.kind === "1600-financial"
+        ) {
+          continue;
+        }
+
         const norm = normalizePhoneDigits(rawPhone);
-        const canonicalPhone = norm.formatted91 || rawPhone.trim();
+        const canonicalPhone =
+          series.kind === "10-digit-mobile"
+            ? series.normalizedDisplay
+            : series.e164Candidate || norm.formatted91 || rawPhone.trim();
         if (!canonicalPhone || processedFormatted.has(canonicalPhone)) {
           continue;
         }
         processedFormatted.add(canonicalPhone);
 
+        const candidates = buildPhoneMatchCandidates(rawPhone);
         const { data: existingScam } = await admin
           .from("scam_numbers")
-          .select("id, report_count")
-          .eq("phone_number", canonicalPhone)
+          .select("id, report_count, risk_level")
+          .in("phone_number", candidates)
+          .limit(1)
           .maybeSingle();
 
         if (existingScam) {
+          // Do not allow a single user confirmation to flip global is_verified_scam.
+          const nextCount = (existingScam.report_count ?? 1) + 1;
+          const nextRiskLevel =
+            nextCount >= 5
+              ? "critical"
+              : existingScam.risk_level === "low"
+                ? "medium"
+                : existingScam.risk_level;
           await admin
             .from("scam_numbers")
             .update({
-              report_count: (existingScam.report_count ?? 1) + 1,
-              is_verified_scam: true,
+              report_count: nextCount,
+              risk_level: nextRiskLevel,
             })
             .eq("id", existingScam.id);
         } else {
-          await admin.from("scam_numbers").insert({
+          const baseInsert = {
             phone_number: canonicalPhone,
-            category: titleEn,
+            category: titleEn.slice(0, 100),
             series_type: norm.series,
-            risk_level: "high",
+            risk_level: series.kind === "140-promo" ? "medium" : "high",
             report_count: 1,
             notes: "Confirmed via Family Shield investigation.",
-            is_verified_scam: true,
-          });
+            is_verified_scam: false,
+          };
+          const ins = await admin
+            .from("scam_numbers")
+            .insert({ ...baseInsert, created_by: user.id });
+          if (ins.error && isMissingCreatedByColumn(ins.error)) {
+            await admin.from("scam_numbers").insert(baseInsert);
+          }
         }
         blockedEntities.push(canonicalPhone);
       }
