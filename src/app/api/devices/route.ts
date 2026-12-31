@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import {
+  isMissingHardeningColumns,
+  PAIRING_CODE_TTL_MS,
+} from "@/lib/deviceIngestAuth";
 import { createClient } from "@/lib/supabase/server";
 
 function generateSixDigitToken(): string {
@@ -24,24 +28,43 @@ export async function POST(request: Request) {
 
     const deviceLabel = body.deviceLabel?.trim() || "Primary Android Phone";
     const pairingCode = generateSixDigitToken();
+    const pairingExpiresAt = new Date(
+      Date.now() + PAIRING_CODE_TTL_MS
+    ).toISOString();
 
-    const { data, error } = await supabase
+    const baseInsert = {
+      user_id: user.id,
+      pairing_code: pairingCode,
+      device_label: deviceLabel,
+      platform: "android",
+      is_active: true,
+    };
+
+    let insertResult = await supabase
       .from("device_tokens")
-      .insert({
-        user_id: user.id,
-        pairing_code: pairingCode,
-        device_label: deviceLabel,
-        platform: "android",
-        is_active: true,
-      })
+      .insert({ ...baseInsert, pairing_expires_at: pairingExpiresAt })
       .select("id, pairing_code, device_label, platform, is_active, created_at")
       .single();
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (insertResult.error && isMissingHardeningColumns(insertResult.error)) {
+      insertResult = await supabase
+        .from("device_tokens")
+        .insert(baseInsert)
+        .select("id, pairing_code, device_label, platform, is_active, created_at")
+        .single();
     }
 
-    return NextResponse.json({ deviceToken: data }, { status: 201 });
+    if (insertResult.error) {
+      return NextResponse.json(
+        { error: insertResult.error.message },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { deviceToken: insertResult.data, pairingExpiresAt },
+      { status: 201 }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Server error" },

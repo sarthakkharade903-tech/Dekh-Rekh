@@ -21,13 +21,18 @@ export async function POST(request: Request) {
       timestamp?: number;
     };
 
-    const auth = await authenticateDeviceToken(
-      request,
-      body.pairingCode ?? body.deviceToken
-    );
+    const auth = await authenticateDeviceToken(request);
 
     if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
+      return NextResponse.json(
+        { error: auth.error },
+        {
+          status: auth.status,
+          headers: auth.retryAfterSeconds
+            ? { "Retry-After": String(auth.retryAfterSeconds) }
+            : undefined,
+        }
+      );
     }
 
     const phoneNumber = (body.phoneNumber ?? "").trim();

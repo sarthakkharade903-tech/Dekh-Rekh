@@ -9,7 +9,15 @@ export async function GET(request: Request) {
   try {
     const auth = await authenticateDeviceToken(request);
     if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
+      return NextResponse.json(
+        { error: auth.error },
+        {
+          status: auth.status,
+          headers: auth.retryAfterSeconds
+            ? { "Retry-After": String(auth.retryAfterSeconds) }
+            : undefined,
+        }
+      );
     }
 
     let rawPhone = "";
