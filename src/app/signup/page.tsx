@@ -18,7 +18,6 @@ export default function SignupPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [preferredLang, setPreferredLang] = useState<Language>(language);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -37,7 +36,7 @@ export default function SignupPage() {
         options: {
           data: {
             full_name: fullName.trim(),
-            preferred_lang: preferredLang,
+            preferred_lang: language,
           },
         },
       });
@@ -56,7 +55,6 @@ export default function SignupPage() {
         return;
       }
 
-      setLanguage(preferredLang);
       router.push("/");
       router.refresh();
     } catch (err) {
@@ -177,12 +175,10 @@ export default function SignupPage() {
                 <button
                   key={lang}
                   type="button"
-                  onClick={() => {
-                    setPreferredLang(lang);
-                    setLanguage(lang);
-                  }}
+                  aria-pressed={language === lang}
+                  onClick={() => setLanguage(lang)}
                   className={`h-10 rounded-xl border text-xs font-bold transition-colors ${
-                    preferredLang === lang
+                    language === lang
                       ? "border-indigo-brand bg-indigo-brand text-white"
                       : "border-border-warm bg-canvas text-ink-secondary hover:text-ink"
                   }`}
