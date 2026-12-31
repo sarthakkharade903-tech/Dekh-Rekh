@@ -357,6 +357,7 @@ export async function runFiveStageThreatAnalysis(
     const barePhoneForAi = isBareUnknownMobileCheck({
       source: input.source,
       text: input.text,
+      explicitBarePhoneCheck: input.barePhoneCheck,
       hasAttachments,
       entities,
       rules,
@@ -431,6 +432,7 @@ export async function runFiveStageThreatAnalysis(
   const bareUnknownPhone = isBareUnknownMobileCheck({
     source: input.source,
     text: input.text,
+    explicitBarePhoneCheck: input.barePhoneCheck,
     hasAttachments,
     entities,
     rules,

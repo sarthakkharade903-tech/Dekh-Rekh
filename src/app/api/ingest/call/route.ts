@@ -71,19 +71,28 @@ export async function POST(request: Request) {
       .filter(Boolean)
       .join("\n");
 
+    const trimmedCallerName = body.callerName?.trim() ?? "";
+    const hasDistinctCallerName =
+      Boolean(trimmedCallerName) &&
+      trimmedCallerName.replace(/\D/g, "") !== phoneNumber.replace(/\D/g, "");
+    const barePhoneCheck =
+      !body.matchedCategory?.trim() && !hasDistinctCallerName;
+
     const analysis = await runFiveStageThreatAnalysis(admin, {
       userId,
       source: "call",
       phoneNumber,
-      senderLabel: body.callerName?.trim() || phoneNumber,
+      senderLabel: trimmedCallerName || phoneNumber,
       text: contextLines,
       bypassCache: false,
       saveSafeScan: false,
+      barePhoneCheck,
     });
 
     return NextResponse.json({
       ok: true,
       decision: analysis.decision,
+      isUnknownCaller: Boolean(analysis.isUnknownCaller),
       savedToDatabase: analysis.savedToDatabase,
       threatId: analysis.threatId,
       riskScore: analysis.riskScore,

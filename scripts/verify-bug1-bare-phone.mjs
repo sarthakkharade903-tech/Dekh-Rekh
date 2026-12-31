@@ -473,4 +473,113 @@ const emptyIntel = {
   console.log("[PASS] Emergency 1930 steps override fixed Unknown reply in EN/HI/MR (OTP, payment, app install)");
 }
 
-console.log("\nALL 9 BARE-MOBILE UNKNOWN TESTS PASSED!");
+// 10. POST /api/ingest/call multi-line metadata with explicit barePhoneCheck keeps unknown mobile Unknown (no family alert) while reported scam stays flagged
+{
+  const ingestContextLines = [
+    "Incoming call screened on Android device: 9876543210",
+    "Number series: Standard Personal Mobile Number (+91)",
+    "Screening action: silence",
+  ].join("\n");
+
+  const entities = extractEntities(ingestContextLines, "9876543210");
+  const rules = runDeterministicRules({ text: ingestContextLines, entities });
+
+  // Without explicit flag, multi-line Android metadata used to bypass Unknown check
+  assert.equal(
+    isBareUnknownMobileCheck({
+      source: "call",
+      text: ingestContextLines,
+      hasAttachments: false,
+      entities,
+      rules,
+      intel: emptyIntel,
+    }),
+    false
+  );
+
+  // With explicit barePhoneCheck=true and zero corroborating evidence -> Unknown, <= 15 (no family alert)
+  const isBareExplicit = isBareUnknownMobileCheck({
+    source: "call",
+    text: ingestContextLines,
+    explicitBarePhoneCheck: true,
+    hasAttachments: false,
+    entities,
+    rules,
+    intel: emptyIntel,
+  });
+  assert.equal(isBareExplicit, true, "explicit barePhoneCheck must mark screened unknown mobile as Unknown");
+
+  const hallucinatedAi = {
+    aiScore: 92,
+    verdict: "scam",
+    title: { en: "Fake Scam", hi: "नकली", mr: "बनावट" },
+    scamCategory: { en: "Scam", hi: "स्कैम", mr: "फसवणूक" },
+    ruleSignals: [],
+    explanation: { en: "Fake panic", hi: "नकली", mr: "बनावट" },
+    recommendedActions: [],
+    followUpQuestions: { en: [], hi: [], mr: [] },
+    usedFallback: false,
+    provider: "gemini-mock",
+  };
+  const fusedUnknown = fuseRiskSignals({
+    rules,
+    intel: emptyIntel,
+    ai: hallucinatedAi,
+    bareUnknownPhone: isBareExplicit,
+  });
+  assert.ok(fusedUnknown.finalScore <= 15);
+  assert.equal(fusedUnknown.riskLevel, "low");
+
+  // Reported scam number with explicit barePhoneCheck=true MUST STILL be flagged critical
+  const scamIntel = {
+    ...emptyIntel,
+    scamNumberMatch: {
+      id: "ingest-scam-1",
+      phoneNumber: "+91 98765 43210",
+      category: "Digital Arrest Scam",
+      seriesType: "10-digit-mobile",
+      riskLevel: "critical",
+      reportCount: 12,
+      notes: "reported",
+      isVerifiedScam: true,
+    },
+    intelScore: 60,
+    hardFloor: 86,
+  };
+  assert.equal(
+    isBareUnknownMobileCheck({
+      source: "call",
+      text: ingestContextLines,
+      explicitBarePhoneCheck: true,
+      hasAttachments: false,
+      entities,
+      rules,
+      intel: scamIntel,
+    }),
+    false,
+    "reported scam number MUST override barePhoneCheck and stay flagged"
+  );
+  const scamVerdict = buildDeterministicFallbackVerdict({
+    source: "call",
+    rules,
+    intel: scamIntel,
+    entities,
+    bareUnknownPhone: false,
+  });
+  const fusedScam = fuseRiskSignals({
+    rules,
+    intel: scamIntel,
+    ai: scamVerdict,
+    bareUnknownPhone: false,
+  });
+  assert.ok(fusedScam.finalScore >= 86);
+  assert.equal(fusedScam.riskLevel, "critical");
+
+  // Verify ingest route passes explicit barePhoneCheck and returns isUnknownCaller
+  const ingestSrc = read("src/app/api/ingest/call/route.ts");
+  assert.ok(ingestSrc.includes("barePhoneCheck"));
+  assert.ok(ingestSrc.includes("isUnknownCaller: Boolean(analysis.isUnknownCaller)"));
+  console.log("[PASS] POST /api/ingest/call uses explicit barePhoneCheck: unknown -> Unknown (<=15, no family alert), reported scam -> critical");
+}
+
+console.log("\nALL 10 BARE-MOBILE UNKNOWN TESTS PASSED!");

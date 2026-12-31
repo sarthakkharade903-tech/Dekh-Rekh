@@ -139,21 +139,32 @@ export function buildAskSafetyBotPrompt(params: {
 export function isBareUnknownMobileCheck(params: {
   source: ThreatSource;
   text?: string;
+  explicitBarePhoneCheck?: boolean;
   hasAttachments: boolean;
   entities: ExtractedEntities;
   rules: RuleEngineResult;
   intel: ThreatIntelResult;
 }): boolean {
-  const { source, text, hasAttachments, entities, rules, intel } = params;
+  const {
+    source,
+    text,
+    explicitBarePhoneCheck = false,
+    hasAttachments,
+    entities,
+    rules,
+    intel,
+  } = params;
   if (source !== "call" || hasAttachments) return false;
 
-  const stripped = (text ?? "")
-    .trim()
-    .replace(/^incoming call check for number\s+/i, "")
-    .trim();
-  const isBarePhoneOnlyText =
-    !stripped || /^[+\d\s\-()]{6,20}$/.test(stripped);
-  if (!isBarePhoneOnlyText) return false;
+  if (!explicitBarePhoneCheck) {
+    const stripped = (text ?? "")
+      .trim()
+      .replace(/^incoming call check for number\s+/i, "")
+      .trim();
+    const isBarePhoneOnlyText =
+      !stripped || /^[+\d\s\-()]{6,20}$/.test(stripped);
+    if (!isBarePhoneOnlyText) return false;
+  }
 
   if (
     entities.urls.length > 0 ||

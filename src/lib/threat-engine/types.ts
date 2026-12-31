@@ -31,6 +31,7 @@ export interface AnalyzeRequestInput {
   attachments?: MediaAttachment[];
   bypassCache?: boolean;
   saveSafeScan?: boolean;
+  barePhoneCheck?: boolean;
 }
 
 export interface UpiDetails {
