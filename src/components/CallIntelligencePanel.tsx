@@ -55,7 +55,7 @@ const SCAM_CATEGORIES = [
   "Demo / Custom Test Scam Number",
 ];
 
-const RISK_LEVEL_OPTIONS: RiskLevel[] = ["critical", "high", "medium", "low"];
+const RISK_LEVEL_OPTIONS: RiskLevel[] = ["high", "medium", "low"];
 
 export function CallIntelligencePanel({
   language,
@@ -93,7 +93,7 @@ export function CallIntelligencePanel({
   const [showReportForm, setShowReportForm] = useState(false);
   const [reportPhoneInput, setReportPhoneInput] = useState("");
   const [reportCategory, setReportCategory] = useState(SCAM_CATEGORIES[0]);
-  const [reportRiskLevel, setReportRiskLevel] = useState<RiskLevel>("critical");
+  const [reportRiskLevel, setReportRiskLevel] = useState<RiskLevel>("high");
   const [reportNotes, setReportNotes] = useState("");
   const [reporting, setReporting] = useState(false);
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
@@ -103,7 +103,6 @@ export function CallIntelligencePanel({
   const [editCategory, setEditCategory] = useState("");
   const [editRiskLevel, setEditRiskLevel] = useState<RiskLevel>("high");
   const [editNotes, setEditNotes] = useState("");
-  const [editVerified, setEditVerified] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -213,7 +212,6 @@ export function CallIntelligencePanel({
     setEditCategory(entry.category);
     setEditRiskLevel(entry.riskLevel);
     setEditNotes(entry.notes || "");
-    setEditVerified(Boolean(entry.isVerifiedScam));
     setReportFeedback(null);
   };
 
@@ -231,7 +229,6 @@ export function CallIntelligencePanel({
           category: editCategory.trim() || SCAM_CATEGORIES[0],
           riskLevel: editRiskLevel,
           notes: editNotes.trim(),
-          isVerifiedScam: editVerified,
         }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
@@ -705,15 +702,7 @@ export function CallIntelligencePanel({
                         placeholder="Notes"
                         className="h-8 w-full rounded-lg border border-border-warm bg-surface px-2.5 text-ink focus:outline-none"
                       />
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <label className="inline-flex items-center gap-1.5 font-semibold text-ink-secondary">
-                          <input
-                            type="checkbox"
-                            checked={editVerified}
-                            onChange={(e) => setEditVerified(e.target.checked)}
-                          />
-                          Verified Scam
-                        </label>
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                         <div className="flex gap-1.5">
                           <button
                             type="button"
@@ -784,23 +773,27 @@ export function CallIntelligencePanel({
                       >
                         Inspect
                       </button>
-                      <button
-                        type="button"
-                        aria-label={`Edit ${entry.phoneNumber}`}
-                        onClick={() => startEditing(entry)}
-                        className="rounded-lg border border-border-warm bg-surface p-1.5 text-ink-secondary hover:bg-subtle hover:text-indigo-brand"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${entry.phoneNumber}`}
-                        disabled={deletingId === entry.id}
-                        onClick={() => void handleDeleteEntry(entry.id)}
-                        className="rounded-lg border border-border-warm bg-surface p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {entry.canManage && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${entry.phoneNumber}`}
+                            onClick={() => startEditing(entry)}
+                            className="rounded-lg border border-border-warm bg-surface p-1.5 text-ink-secondary hover:bg-subtle hover:text-indigo-brand"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${entry.phoneNumber}`}
+                            disabled={deletingId === entry.id}
+                            onClick={() => void handleDeleteEntry(entry.id)}
+                            className="rounded-lg border border-border-warm bg-surface p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );

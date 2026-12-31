@@ -125,6 +125,7 @@ export interface ScamNumberRecord {
   reportCount: number;
   notes: string;
   isVerifiedScam: boolean;
+  canManage?: boolean;
 }
 
 export interface ModuleMeta {

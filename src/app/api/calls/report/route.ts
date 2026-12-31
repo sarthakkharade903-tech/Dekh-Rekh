@@ -3,21 +3,20 @@ import {
   analyzePhoneFormatAndSeries,
   buildPhoneMatchCandidates,
 } from "@/lib/phoneSeries";
+import {
+  ALLOWED_SCAM_RISK_LEVELS,
+  canMutateScamRecord,
+  isMissingCreatedByColumn,
+  resolveUserReportedRiskLevel,
+} from "@/lib/scamDirectoryAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { RiskLevel, ScamNumberRecord } from "@/types/unityvault";
 
-const ALLOWED_RISK_LEVELS = new Set<RiskLevel>([
-  "low",
-  "medium",
-  "high",
-  "critical",
-]);
-
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function mapScamRow(row: {
+interface ScamRow {
   id: string;
   phone_number: string;
   category: string;
@@ -26,18 +25,24 @@ function mapScamRow(row: {
   report_count: number;
   notes: string;
   is_verified_scam: boolean;
-}): ScamNumberRecord {
+  created_by?: string | null;
+}
+
+function mapScamRow(row: ScamRow, currentUserId?: string): ScamNumberRecord {
   return {
     id: row.id,
     phoneNumber: row.phone_number,
     category: row.category,
     seriesType: row.series_type,
-    riskLevel: (ALLOWED_RISK_LEVELS.has(row.risk_level as RiskLevel)
+    riskLevel: (ALLOWED_SCAM_RISK_LEVELS.has(row.risk_level as RiskLevel)
       ? row.risk_level
       : "high") as RiskLevel,
     reportCount: row.report_count,
     notes: row.notes,
     isVerifiedScam: Boolean(row.is_verified_scam),
+    ...(currentUserId !== undefined
+      ? { canManage: canMutateScamRecord(row, currentUserId) }
+      : {}),
   };
 }
 
@@ -90,20 +95,42 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data, error } = await supabase
+    const queryResult = await supabase
       .from("scam_numbers")
       .select(
-        "id, phone_number, category, series_type, risk_level, report_count, notes, is_verified_scam, created_at"
+        "id, phone_number, category, series_type, risk_level, report_count, notes, is_verified_scam, created_by, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(50);
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    let rows: ScamRow[] = [];
+    let queryError: { message: string } | null = null;
+
+    if (queryResult.error && isMissingCreatedByColumn(queryResult.error)) {
+      const legacyResult = await supabase
+        .from("scam_numbers")
+        .select(
+          "id, phone_number, category, series_type, risk_level, report_count, notes, is_verified_scam, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(50);
+      queryError = legacyResult.error;
+      rows = (legacyResult.data ?? []).map((row) => ({
+        ...row,
+        created_by: null,
+      }));
+    } else if (queryResult.error) {
+      queryError = queryResult.error;
+    } else {
+      rows = queryResult.data ?? [];
+    }
+
+    if (queryError) {
+      return NextResponse.json({ error: queryError.message }, { status: 500 });
     }
 
     return NextResponse.json({
-      numbers: (data ?? []).map(mapScamRow),
+      numbers: rows.map((row) => mapScamRow(row, user.id)),
     });
   } catch (err) {
     return NextResponse.json(
@@ -145,12 +172,15 @@ export async function POST(request: Request) {
     const notes =
       body.notes?.trim().slice(0, 280) ||
       "Reported by Dekh-Rekh family user after suspicious call interaction.";
-    const requestedRisk =
-      body.riskLevel && ALLOWED_RISK_LEVELS.has(body.riskLevel as RiskLevel)
-        ? (body.riskLevel as RiskLevel)
-        : series.kind === "140-promo"
-          ? "medium"
-          : "high";
+    const fallbackRisk: RiskLevel =
+      series.kind === "140-promo" ? "medium" : "high";
+    const resolvedRisk = resolveUserReportedRiskLevel(
+      body.riskLevel,
+      fallbackRisk
+    );
+    if (!resolvedRisk.ok) {
+      return NextResponse.json({ error: resolvedRisk.error }, { status: 400 });
+    }
 
     const admin = createAdminClient();
     const candidates = buildPhoneMatchCandidates(rawPhone);
@@ -163,25 +193,21 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (existing) {
+      // Do not allow arbitrary POST callers to overwrite metadata, downgrade risk,
+      // or mark an existing global entry as verified.
       const nextCount = (existing.report_count ?? 1) + 1;
+      const nextRiskLevel =
+        nextCount >= 5
+          ? "critical"
+          : existing.risk_level === "low"
+            ? "medium"
+            : existing.risk_level;
+
       const { data: updated, error: updErr } = await admin
         .from("scam_numbers")
         .update({
-          category: body.category?.trim() ? category : existing.category,
           report_count: nextCount,
-          is_verified_scam:
-            typeof body.isVerifiedScam === "boolean"
-              ? body.isVerifiedScam
-              : existing.is_verified_scam || nextCount >= 3,
-          risk_level:
-            body.riskLevel && ALLOWED_RISK_LEVELS.has(body.riskLevel as RiskLevel)
-              ? requestedRisk
-              : nextCount >= 5
-                ? "critical"
-                : existing.risk_level === "low"
-                  ? "medium"
-                  : existing.risk_level,
-          notes: body.notes?.trim() ? notes : existing.notes,
+          risk_level: nextRiskLevel,
         })
         .eq("id", existing.id)
         .select("*")
@@ -192,31 +218,48 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({
         ok: true,
-        record: mapScamRow(updated),
+        record: mapScamRow(updated, user.id),
         incremented: true,
       });
     }
 
-    const { data: inserted, error: insErr } = await admin
+    const baseInsert = {
+      phone_number: canonical,
+      category,
+      series_type: mapSeriesType(series.kind),
+      risk_level: resolvedRisk.riskLevel,
+      report_count: 1,
+      notes,
+      is_verified_scam: false,
+    };
+
+    let insertResult = await admin
       .from("scam_numbers")
-      .insert({
-        phone_number: canonical,
-        category,
-        series_type: mapSeriesType(series.kind),
-        risk_level: requestedRisk,
-        report_count: 1,
-        notes,
-        is_verified_scam: Boolean(body.isVerifiedScam),
-      })
+      .insert({ ...baseInsert, created_by: user.id })
       .select("*")
       .single();
 
-    if (insErr) {
-      return NextResponse.json({ error: insErr.message }, { status: 500 });
+    if (insertResult.error && isMissingCreatedByColumn(insertResult.error)) {
+      insertResult = await admin
+        .from("scam_numbers")
+        .insert(baseInsert)
+        .select("*")
+        .single();
+    }
+
+    if (insertResult.error) {
+      return NextResponse.json(
+        { error: insertResult.error.message },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json(
-      { ok: true, record: mapScamRow(inserted), incremented: false },
+      {
+        ok: true,
+        record: mapScamRow(insertResult.data, user.id),
+        incremented: false,
+      },
       { status: 201 }
     );
   } catch (err) {
@@ -245,7 +288,6 @@ export async function PATCH(request: Request) {
       category?: string;
       riskLevel?: string;
       notes?: string;
-      isVerifiedScam?: boolean;
     };
 
     const id = body.id?.trim() || "";
@@ -271,19 +313,16 @@ export async function PATCH(request: Request) {
       updates.category = body.category.trim().slice(0, 100);
     }
 
-    if (
-      typeof body.riskLevel === "string" &&
-      ALLOWED_RISK_LEVELS.has(body.riskLevel as RiskLevel)
-    ) {
-      updates.risk_level = body.riskLevel;
+    if (body.riskLevel !== undefined) {
+      const resolvedRisk = resolveUserReportedRiskLevel(body.riskLevel, "high");
+      if (!resolvedRisk.ok) {
+        return NextResponse.json({ error: resolvedRisk.error }, { status: 400 });
+      }
+      updates.risk_level = resolvedRisk.riskLevel;
     }
 
     if (typeof body.notes === "string") {
       updates.notes = body.notes.trim().slice(0, 280);
-    }
-
-    if (typeof body.isVerifiedScam === "boolean") {
-      updates.is_verified_scam = body.isVerifiedScam;
     }
 
     if (Object.keys(updates).length === 0) {
@@ -294,18 +333,66 @@ export async function PATCH(request: Request) {
     }
 
     const admin = createAdminClient();
+    const { data: existing, error: fetchErr } = await admin
+      .from("scam_numbers")
+      .select("id, created_by, is_verified_scam")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr) {
+      if (isMissingCreatedByColumn(fetchErr)) {
+        return NextResponse.json(
+          {
+            error:
+              "Editing directory entries is disabled until ownership migration 009 is applied.",
+          },
+          { status: 403 }
+        );
+      }
+      return NextResponse.json({ error: fetchErr.message }, { status: 500 });
+    }
+
+    if (!existing) {
+      return NextResponse.json({ error: "Record not found." }, { status: 404 });
+    }
+
+    if (!canMutateScamRecord(existing, user.id)) {
+      return NextResponse.json(
+        {
+          error:
+            "You can only edit unverified scam reports that you submitted.",
+        },
+        { status: 403 }
+      );
+    }
+
     const { data: updated, error } = await admin
       .from("scam_numbers")
       .update(updates)
       .eq("id", id)
+      .eq("created_by", user.id)
+      .eq("is_verified_scam", false)
       .select("*")
-      .single();
+      .maybeSingle();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ ok: true, record: mapScamRow(updated) });
+    if (!updated) {
+      return NextResponse.json(
+        {
+          error:
+            "You can only edit unverified scam reports that you submitted.",
+        },
+        { status: 403 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      record: mapScamRow(updated, user.id),
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Server error" },
@@ -345,7 +432,45 @@ export async function DELETE(request: Request) {
     }
 
     const admin = createAdminClient();
-    const { error } = await admin.from("scam_numbers").delete().eq("id", id);
+    const { data: existing, error: fetchErr } = await admin
+      .from("scam_numbers")
+      .select("id, created_by, is_verified_scam")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr) {
+      if (isMissingCreatedByColumn(fetchErr)) {
+        return NextResponse.json(
+          {
+            error:
+              "Deleting directory entries is disabled until ownership migration 009 is applied.",
+          },
+          { status: 403 }
+        );
+      }
+      return NextResponse.json({ error: fetchErr.message }, { status: 500 });
+    }
+
+    if (!existing) {
+      return NextResponse.json({ error: "Record not found." }, { status: 404 });
+    }
+
+    if (!canMutateScamRecord(existing, user.id)) {
+      return NextResponse.json(
+        {
+          error:
+            "You can only delete unverified scam reports that you submitted.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const { error } = await admin
+      .from("scam_numbers")
+      .delete()
+      .eq("id", id)
+      .eq("created_by", user.id)
+      .eq("is_verified_scam", false);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
