@@ -62,6 +62,11 @@ export function Emergency1930Corner() {
     return null;
   }
 
+  const hideAppChrome =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/privacy");
+
   const handleTriggerSos = async () => {
     setSendingSos(true);
     const res = await triggerEmergencySos({
@@ -75,18 +80,30 @@ export function Emergency1930Corner() {
     }
   };
 
+  const fullSosLabel = `SOS • ${pickText(UI_COPY.corner1930Label, language)}`;
+
   return (
     <>
+      {/* Reserve bottom scroll clearance so the floating SOS pill never covers content or buttons */}
+      <div
+        aria-hidden="true"
+        data-sos-spacer="true"
+        className={hideAppChrome ? "h-16 shrink-0 sm:h-12" : "h-8 shrink-0 sm:h-10"}
+      />
       <button
         type="button"
+        aria-label={fullSosLabel}
         onClick={() => {
           setSosSentInfo(null);
           setOpen(true);
         }}
-        className="fixed right-3 bottom-[4.5rem] z-30 inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white/95 px-3 py-1.5 text-[11px] font-extrabold text-red-700 shadow-lg backdrop-blur-sm transition-all hover:bg-red-50 sm:right-4 sm:bottom-3"
+        className={`fixed right-3 z-30 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-red-300 bg-white/95 px-3 py-1.5 text-[11px] font-extrabold text-red-700 shadow-lg backdrop-blur-sm transition-all hover:bg-red-50 sm:right-4 sm:bottom-3 ${
+          hideAppChrome ? "bottom-3" : "bottom-[4.25rem]"
+        }`}
       >
-        <PhoneForwarded className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
-        <span>SOS • {pickText(UI_COPY.corner1930Label, language)}</span>
+        <PhoneForwarded className="h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
+        <span className="sm:hidden">SOS 1930</span>
+        <span className="hidden sm:inline">{fullSosLabel}</span>
       </button>
 
       {open && (
