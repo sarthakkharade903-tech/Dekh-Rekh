@@ -281,6 +281,13 @@ export function UnityVaultProvider({
         setTrustedEntities(data.trustedEntities);
         setDeviceTokens(data.deviceTokens);
 
+        setSelectedThreatId((prev) =>
+          prev && !data.threats.some((t) => t.id === prev) ? null : prev
+        );
+        setSelectedMemberId((prev) =>
+          prev !== "all" && !data.members.some((m) => m.id === prev) ? "all" : prev
+        );
+
         void syncPushStateFromEndpoints(data.pushInfo);
 
         if (typeof window !== "undefined") {
@@ -395,6 +402,17 @@ export function UnityVaultProvider({
         },
         () => {
           if (Date.now() - lastLocalMutationAtRef.current < 3500) return;
+          void refreshWorkspace();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "family_links",
+        },
+        () => {
           void refreshWorkspace();
         }
       )
