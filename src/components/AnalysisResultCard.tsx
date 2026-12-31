@@ -258,6 +258,7 @@ export function AnalysisResultCard({
             level={result.riskLevel}
             score={result.riskScore}
             unknown={isUnknown}
+            verified={result.decision === "whitelist_safe"}
           />
           <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-xs font-bold text-indigo-brand shadow-2xs">
             {isUnknown ? (

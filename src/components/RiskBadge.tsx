@@ -43,10 +43,12 @@ export function RiskBadge({
   level,
   score,
   unknown = false,
+  verified = false,
 }: {
   level: RiskLevel;
   score?: number;
   unknown?: boolean;
+  verified?: boolean;
 }) {
   const { language } = useUnityVault();
 
@@ -61,7 +63,9 @@ export function RiskBadge({
     );
   }
 
-  const isVerifiedSafe = typeof score === "number" && score < 20;
+  // Only explicitly verified entries (e.g. Trusted Whitelist matches) may say "Verified Safe".
+  // Unverified items with low scores (such as 140 telemarketers scoring 12/100) show "Low Risk".
+  const isVerifiedSafe = verified && level === "low";
   const style = isVerifiedSafe
     ? {
         badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -70,9 +74,9 @@ export function RiskBadge({
     : RISK_STYLES[level];
   const label = isVerifiedSafe
     ? language === "hi"
-      ? "सुरक्षित"
+      ? "सत्यापित सुरक्षित"
       : language === "mr"
-        ? "सुरक्षित"
+        ? "सत्यापित सुरक्षित"
         : "Verified Safe"
     : pickText(RISK_LABELS[level], language);
 
