@@ -95,7 +95,38 @@ export function runDeterministicRules(params: {
     .filter(Boolean)
     .join(" ");
   const lower = combined.toLowerCase();
+  const senderName = (params.senderLabel ?? "").trim();
   const { entities } = params;
+
+  const isAddressOrLocalName =
+    /\b(colony|nagar|chowk|road|rd|street|st|lane|marg|layout|sector|enclave|quarters|qtrs|apartment|apt|society|complex|near|opp|opposite|behind|school|college|hospital|park|garden|shop|store|medical|pharmacy|bakery|cafe|hotel|restaurant|garage|clinic|dairy|kirana)\b/i.test(
+      senderName
+    ) ||
+    /(?:कॉलोनी|कॉलनी|नगर|चौक|रोड|मार्ग|गल्ली|क्वार्टर्स|अपार्टमेंट|सोसायटी|दुकान|हॉटेल|शाळा|रुग्णालय)/.test(
+      senderName
+    );
+
+  // Scoped strictly to caller display name (senderLabel) so harmless body text
+  // like "passport police verification" or "income tax filing reminder" is never flagged.
+  const hasAuthorityCallerName =
+    Boolean(senderName) &&
+    !isAddressOrLocalName &&
+    (/^(?:(?:mumbai|delhi|pune|bengaluru|bangalore|hyderabad|chennai|kolkata|india|national|crime|cyber|traffic|state|city)\s+)*(?:police|cyber\s*(?:police|cell|crime)|cbi|ncb|trai|rbi|customs|income\s*tax|ed|enforcement\s*directorate)(?:\s+(?:officer|inspector|sub[\s-]?inspector|constable|commissioner|headquarters|hq|department|dept|cyber|crime|cell|desk|branch|station|verification|helpline|support|fraud\s*desk)){0,2}$/i.test(
+      senderName
+    ) ||
+      /^(?:(?:मुंबई|दिल्ली|पुणे|भारत|राष्ट्रीय|सायबर|साइबर|अपराध|गुन्हे)\s+)*(?:पुलिस|पोलीस|सीबीआई|सीबीआय|आरबीआई|आरबीआय|कस्टम|आयकर|ट्राय|टीआरएआई|ईडी)(?:\s+(?:अधिकारी|इन्स्पेक्टर|इंस्पेक्टर|विभाग|सायबर|साइबर|सेल|ब्रांच|स्टेशन|ठाणे|थाना|मदद|सहायता|सपोर्ट|डेस्क|पडताळणी|वेरिफिकेशन|हेल्पलाइन|कक्ष)){0,2}$/.test(
+        senderName
+      ));
+
+  const hasBankSupportCallerName =
+    Boolean(senderName) &&
+    !isAddressOrLocalName &&
+    (/^(?:(?:sbi|state\s*bank|hdfc|icici|axis|kotak|pnb|bob|union|canara|yes|idbi|indusind|rbi|npci|paytm|phonepe|gpay|google\s*pay|upi|bank)\s+)+(?:support|help\s*desk|customer\s*(?:care|support|service)|fraud\s*desk|security\s*desk|kyc(?:\s*desk)?|verification(?:\s*desk)?|helpline|care|desk)$/i.test(
+      senderName
+    ) ||
+      /^(?:(?:sbi|hdfc|icici|axis|kotak|pnb|bob|rbi|upi|paytm|phonepe|gpay|बैंक|बँक|एसबीआई|एचडीएफसी|आईसीआईसीआई|एक्सिस|पेटीएम|फोनपे|आरबीआई|आरबीआय)\s+)+(?:सपोर्ट|सहायता|मदद|कस्टमर\s*केयर|कस्टमर\s*केअर|हेल्पडेस्क|हेल्प\s*डेस्क|हेल्पलाइन|केवाईसी|kyc|वेरिफिकेशन|पडताळणी|डेस्क|सुरक्षा\s*डेस्क|फ्रॉड\s*डेस्क)$/i.test(
+        senderName
+      ));
 
   const hits: RuleHit[] = [];
 
@@ -423,11 +454,16 @@ export function runDeterministicRules(params: {
   const hasPersonalMobile = entities.seriesFlags.includes("10-digit-mobile");
   if (
     hasPersonalMobile &&
-    (hasUtilityWord || hasBankKyc || hasArrestAuthority)
+    (hasUtilityWord ||
+      hasBankKyc ||
+      hasArrestAuthority ||
+      hasAuthorityCallerName ||
+      hasBankSupportCallerName)
   ) {
     hits.push({
       id: "personal-mobile-impersonation",
       points: 20,
+      floor: hasAuthorityCallerName ? 45 : undefined,
       category: {
         en: "Personal Number Posing as Official",
         hi: "अधिकारी बनकर निजी नंबर का उपयोग",
@@ -603,7 +639,7 @@ export function runDeterministicRules(params: {
   const hasCustomerCareContext =
     /\b(customer\s*(care|support|service)|helpline|toll[\s-]?free|refund\s*(desk|department|support)|complaint\s*(number|desk)|courier\s*support)\b/i.test(
       lower
-    );
+    ) || hasBankSupportCallerName;
   const unverifiedNumbers = entities.phoneNumbers.filter(
     (num) => !isOfficialVerifiedNumber(num)
   );

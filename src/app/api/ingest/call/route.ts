@@ -72,11 +72,7 @@ export async function POST(request: Request) {
       .join("\n");
 
     const trimmedCallerName = body.callerName?.trim() ?? "";
-    const hasDistinctCallerName =
-      Boolean(trimmedCallerName) &&
-      trimmedCallerName.replace(/\D/g, "") !== phoneNumber.replace(/\D/g, "");
-    const barePhoneCheck =
-      !body.matchedCategory?.trim() && !hasDistinctCallerName;
+    const barePhoneCheck = !body.matchedCategory?.trim();
 
     const analysis = await runFiveStageThreatAnalysis(admin, {
       userId,

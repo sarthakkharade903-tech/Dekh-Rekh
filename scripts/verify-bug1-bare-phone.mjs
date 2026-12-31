@@ -582,4 +582,196 @@ const emptyIntel = {
   console.log("[PASS] POST /api/ingest/call uses explicit barePhoneCheck: unknown -> Unknown (<=15, no family alert), reported scam -> critical");
 }
 
-console.log("\nALL 10 BARE-MOBILE UNKNOWN TESTS PASSED!");
+// 11. /api/ingest/call with normal callerName stays Unknown (no family alert); suspicious names, scam text & reported numbers still flag
+{
+  const makeIngestContext = (phone, callerName, extraText = "") =>
+    [
+      `Incoming call screened on Android device: ${phone}`,
+      callerName ? `Caller display: ${callerName}` : "",
+      "Number series: Standard Personal Mobile Number (+91)",
+      extraText,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+  const hallucinatedAi = {
+    aiScore: 95,
+    verdict: "scam",
+    title: { en: "Fake AI Panic", hi: "नकली", mr: "बनावट" },
+    scamCategory: { en: "Scam", hi: "स्कैम", mr: "फसवणूक" },
+    ruleSignals: [],
+    explanation: { en: "Fake panic", hi: "नकली", mr: "बनावट" },
+    recommendedActions: [],
+    followUpQuestions: { en: [], hi: [], mr: [] },
+    usedFallback: false,
+    provider: "gemini-mock",
+  };
+
+  // Normal caller names (including local/colony names) with no scam evidence MUST stay Unknown (<=15, no family alert)
+  for (const normalName of [
+    "Ramesh",
+    "Anita Patel",
+    "Police Colony Ramesh",
+    "Ramesh Police Colony",
+    "Bank Colony Suresh",
+    "पोलीस कॉलनी रमेश",
+    "पुलिस कॉलोनी रमेश",
+  ]) {
+    const text = makeIngestContext("9876543210", normalName);
+    const entities = extractEntities(text, "9876543210");
+    const rules = runDeterministicRules({ text, senderLabel: normalName, entities });
+    assert.equal(rules.hits.length, 0, `normal name "${normalName}" must produce 0 rule hits, got ${rules.hits.map((h) => h.id).join(",")}`);
+    const isBare = isBareUnknownMobileCheck({
+      source: "call",
+      text,
+      explicitBarePhoneCheck: true,
+      hasAttachments: false,
+      entities,
+      rules,
+      intel: emptyIntel,
+    });
+    assert.equal(isBare, true, `normal callerName "${normalName}" must remain Unknown`);
+    const fused = fuseRiskSignals({ rules, intel: emptyIntel, ai: hallucinatedAi, bareUnknownPhone: isBare });
+    assert.ok(fused.finalScore <= 15, `expected <= 15 for "${normalName}", got ${fused.finalScore}`);
+    assert.equal(fused.riskLevel, "low");
+  }
+
+  // Harmless body messages containing a 10-digit number and authority/bank words MUST NOT be flagged
+  for (const benignMsg of [
+    "Your passport police verification is scheduled tomorrow. Contact officer at 9876543210",
+    "Reminder: file your income tax return before July 31. Call CA 9876543210",
+    "Your genuine HDFC Bank verification appointment is at 3 PM. Branch manager 9876543210",
+  ]) {
+    const entities = extractEntities(benignMsg, "9876543210");
+    const rules = runDeterministicRules({ text: benignMsg, entities });
+    assert.equal(
+      rules.hits.length,
+      0,
+      `harmless message must produce 0 rule hits: "${benignMsg}" -> ${rules.hits.map((h) => h.id).join(",")}`
+    );
+  }
+
+  // Suspicious caller names in EN, HI & MR claiming police / bank support MUST still be flagged (NOT Unknown)
+  for (const suspicious of [
+    { name: "Police", minScore: 45 },
+    { name: "Mumbai Police Cyber Cell", minScore: 45 },
+    { name: "HDFC Bank Support", minScore: 72 },
+    { name: "Bank Support", minScore: 72 },
+    { name: "पुलिस", minScore: 45 },
+    { name: "पुलिस अधिकारी", minScore: 45 },
+    { name: "बैंक सपोर्ट", minScore: 72 },
+    { name: "HDFC बैंक सपोर्ट", minScore: 72 },
+    { name: "पोलीस", minScore: 45 },
+    { name: "पोलीस अधिकारी", minScore: 45 },
+    { name: "बँक सपोर्ट", minScore: 72 },
+    { name: "SBI कस्टमर केअर", minScore: 72 },
+  ]) {
+    const text = makeIngestContext("9876543210", suspicious.name);
+    const entities = extractEntities(text, "9876543210");
+    const rules = runDeterministicRules({ text, senderLabel: suspicious.name, entities });
+    const isBare = isBareUnknownMobileCheck({
+      source: "call",
+      text,
+      explicitBarePhoneCheck: true,
+      hasAttachments: false,
+      entities,
+      rules,
+      intel: emptyIntel,
+    });
+    assert.equal(isBare, false, `suspicious callerName "${suspicious.name}" must NOT be Unknown`);
+    const verdict = buildDeterministicFallbackVerdict({
+      source: "call",
+      rules,
+      intel: emptyIntel,
+      entities,
+      bareUnknownPhone: false,
+    });
+    const fused = fuseRiskSignals({ rules, intel: emptyIntel, ai: verdict, bareUnknownPhone: false });
+    assert.ok(
+      fused.finalScore >= suspicious.minScore,
+      `expected >= ${suspicious.minScore} for "${suspicious.name}", got ${fused.finalScore}`
+    );
+  }
+
+  // Normal callerName + reported scam directory hit MUST still be flagged critical
+  {
+    const text = makeIngestContext("9876543210", "Ramesh");
+    const entities = extractEntities(text, "9876543210");
+    const rules = runDeterministicRules({ text, senderLabel: "Ramesh", entities });
+    const scamIntel = {
+      ...emptyIntel,
+      scamNumberMatch: {
+        id: "scam-named-1",
+        phoneNumber: "+91 98765 43210",
+        category: "Fake Bank KYC",
+        seriesType: "10-digit-mobile",
+        riskLevel: "critical",
+        reportCount: 8,
+        notes: "reported",
+        isVerifiedScam: true,
+      },
+      intelScore: 60,
+      hardFloor: 86,
+    };
+    const isBare = isBareUnknownMobileCheck({
+      source: "call",
+      text,
+      explicitBarePhoneCheck: true,
+      hasAttachments: false,
+      entities,
+      rules,
+      intel: scamIntel,
+    });
+    assert.equal(isBare, false);
+    const verdict = buildDeterministicFallbackVerdict({
+      source: "call",
+      rules,
+      intel: scamIntel,
+      entities,
+      bareUnknownPhone: false,
+    });
+    const fused = fuseRiskSignals({ rules, intel: scamIntel, ai: verdict, bareUnknownPhone: false });
+    assert.ok(fused.finalScore >= 86);
+    assert.equal(fused.riskLevel, "critical");
+  }
+
+  // Normal callerName + real scam messages (OTP, payment, threats, app-install) MUST still be flagged
+  for (const scamExtra of [
+    { msg: "Share your OTP immediately to avoid block", minScore: 72 },
+    { msg: "Install AnyDesk now or your SIM will be blocked", minScore: 75 },
+    { msg: "Your electricity will be disconnected tonight at 9:30 PM", minScore: 65 },
+    { msg: "Digital arrest warrant issued, pay Rs 50,000 for verification", minScore: 82 },
+  ]) {
+    const text = makeIngestContext("9876543210", "Ramesh", scamExtra.msg);
+    const entities = extractEntities(text, "9876543210");
+    const rules = runDeterministicRules({ text, senderLabel: "Ramesh", entities });
+    const isBare = isBareUnknownMobileCheck({
+      source: "call",
+      text,
+      explicitBarePhoneCheck: true,
+      hasAttachments: false,
+      entities,
+      rules,
+      intel: emptyIntel,
+    });
+    assert.equal(isBare, false, `real scam must NOT be Unknown: ${scamExtra.msg}`);
+    const verdict = buildDeterministicFallbackVerdict({
+      source: "call",
+      rules,
+      intel: emptyIntel,
+      entities,
+      bareUnknownPhone: false,
+    });
+    const fused = fuseRiskSignals({ rules, intel: emptyIntel, ai: verdict, bareUnknownPhone: false });
+    assert.ok(fused.finalScore >= scamExtra.minScore, `expected >= ${scamExtra.minScore} for "${scamExtra.msg}", got ${fused.finalScore}`);
+  }
+
+  const ingestSrc = read("src/app/api/ingest/call/route.ts");
+  assert.ok(
+    ingestSrc.includes("const barePhoneCheck = !body.matchedCategory?.trim();"),
+    "/api/ingest/call must not drop barePhoneCheck just because callerName is present"
+  );
+  console.log("[PASS] harmless names & messages stay Unknown/0-hits; EN/HI/MR police/bank-support names, scams & reported numbers flag");
+}
+
+console.log("\nALL 11 BARE-MOBILE UNKNOWN TESTS PASSED!");
