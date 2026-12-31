@@ -5,6 +5,11 @@ import {
   buildEmergency1930Reply,
   detectEmergencyIntent,
 } from "@/lib/safetyBotEmergency";
+import {
+  getSafetyBotLanguageLabel,
+  isReplyCompatibleWithLanguage,
+  resolveSafetyBotLanguage,
+} from "@/lib/safetyBotLanguage";
 import { synthesizeSarvamSpeech } from "@/lib/sarvamTts";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeForSpeech } from "@/lib/ttsSanitizer";
@@ -57,55 +62,6 @@ const MODEL_CANDIDATES = [
 let lastHealthyBotModel: (typeof MODEL_CANDIDATES)[number] =
   "gemini-3.5-flash-lite";
 
-function detectRequestedLanguage(text: string, fallbackLang: Language): Language {
-  const clean = text.trim();
-  if (!clean) return fallbackLang;
-
-  // Explicit user request to switch speaking/reply language
-  if (
-    /\b(in marathi|speak marathi|talk in marathi|marathi madhe|marathi me|marathi please)\b/i.test(
-      clean
-    ) ||
-    /(मराठीत|मराठी मध्ये|मराठीमध्ये|मराठी में)/.test(clean)
-  ) {
-    return "mr";
-  }
-  if (
-    /\b(in hindi|speak hindi|talk in hindi|hindi me|hindi mein|hindi please)\b/i.test(
-      clean
-    ) ||
-    /(हिंदी में|हिन्दी में|हिंदीत)/.test(clean)
-  ) {
-    return "hi";
-  }
-  if (
-    /\b(in english|speak english|talk in english|english me|english please)\b/i.test(
-      clean
-    ) ||
-    /(इंग्रजीत|अंग्रेजी में)/.test(clean)
-  ) {
-    return "en";
-  }
-
-  // Automatic script heuristic if user spoke/wrote directly in Devanagari
-  if (/[\u0900-\u097F]/.test(clean)) {
-    const mrMarkers =
-      /(आहे|नाही|तुम्ही|माझ्या|काय|करावे|बद्दल|सांगा|पाहिजे|नका|पैसे गेले|पाठवले)/.test(
-        clean
-      );
-    const hiMarkers =
-      /(है|नहीं|आप|मेरा|क्या|करें|बताएं|बताइए|चाहिए|मत|पैसे कट|दिया)/.test(
-        clean
-      );
-    if (mrMarkers && !hiMarkers) return "mr";
-    if (hiMarkers && !mrMarkers) return "hi";
-    if (fallbackLang === "mr" || fallbackLang === "hi") return fallbackLang;
-    return mrMarkers ? "mr" : "hi";
-  }
-
-  return fallbackLang;
-}
-
 const botResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -118,7 +74,7 @@ const botResponseSchema: Schema = {
       type: Type.STRING,
       enum: ["en", "hi", "mr"],
       description:
-        "Language used for reply, spokenSummary, and followUpQuestions. Match the requested UI language UNLESS the user asks to talk/reply in English, Hindi, or Marathi OR clearly addresses you in Hindi/Marathi.",
+        "Language used for reply, spokenSummary, and followUpQuestions. Must strictly match the requested reply language unless the user explicitly asks to switch languages.",
     },
     reply: {
       type: Type.STRING,
@@ -273,7 +229,8 @@ function formatTimelineDateTime(iso: string): string {
 async function fetchFourPortalMemory(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
-  compactMode = false
+  compactMode = false,
+  lang: Language = "en"
 ) {
   const threatSelectRich = compactMode
     ? "id, user_id, source, title_i18n, flagged_snippet, ai_context_summary, is_private, attachments, risk_score, risk_level, scam_category_i18n, status, created_at"
@@ -325,8 +282,8 @@ async function fetchFourPortalMemory(
     id: string;
     user_id: string;
     source: string;
-    title_i18n: { en?: string } | null;
-    scam_category_i18n: { en?: string } | null;
+    title_i18n: Partial<Record<Language, string>> | null;
+    scam_category_i18n: Partial<Record<Language, string>> | null;
     risk_score: number;
     risk_level: string;
     status: string;
@@ -345,8 +302,11 @@ async function fetchFourPortalMemory(
       portal: row.source,
       dateTimeIst: formatTimelineDateTime(row.created_at),
       createdAt: row.created_at,
-      title: row.title_i18n?.en || "Security Event",
-      category: row.scam_category_i18n?.en || "Alert",
+      title: row.title_i18n?.[lang] || row.title_i18n?.en || "Security Event",
+      category:
+        row.scam_category_i18n?.[lang] ||
+        row.scam_category_i18n?.en ||
+        "Alert",
       riskScore: row.risk_score,
       riskLevel: row.risk_level,
       status: row.status,
@@ -450,13 +410,19 @@ function buildContextAwareFallbackReply(params: {
     qLower.includes("upi") ||
     qLower.includes("deduct")
   ) {
-    const snippetLine = threatSnippet ? `\nScanned details: ${threatSnippet.slice(0, 140)}` : "";
     if (lang === "hi") {
+      const snippetLine = threatSnippet
+        ? `\nस्कैन विवरण: ${threatSnippet.slice(0, 140)}`
+        : "";
       return `UPI नियम: किसी भी QR कोड को स्कैन करके UPI PIN डालने से पैसा हमेशा आपके खाते से कटता है—कभी पैसा आता नहीं।${threatTitle ? ` ("${threatTitle}")` : ""}${snippetLine}\nबिना नाम और राशि की जांच किए PIN न डालें।`;
     }
     if (lang === "mr") {
+      const snippetLine = threatSnippet
+        ? `\nस्कॅन तपशील: ${threatSnippet.slice(0, 140)}`
+        : "";
       return `महत्त्वाचा UPI नियम: QR कोड स्कॅन करून UPI PIN टाकल्यास पैसे नेहमी तुमच्या खात्यातून कटतात—कधीही जमा होत नाहीत.${threatTitle ? ` ("${threatTitle}")` : ""}${snippetLine}\nनाव व रक्कम तपासल्याशिवाय PIN टाकू नका.`;
     }
+    const snippetLine = threatSnippet ? `\nScanned details: ${threatSnippet.slice(0, 140)}` : "";
     return `Important UPI rule: Scanning any payment QR and entering your UPI PIN ALWAYS sends money OUT of your bank account — nobody needs you to scan a QR to receive refunds or prizes.${threatTitle ? ` This check ("${threatTitle}") flagged risk indicators in that payload.` : ""}${snippetLine} Verify with family or wait before opening any payment app.`;
   }
 
@@ -515,7 +481,7 @@ export async function GET(request: Request) {
           : undefined;
 
     const { timeline, savedMessages, schemaPending } =
-      await fetchFourPortalMemory(supabase, user.id);
+      await fetchFourPortalMemory(supabase, user.id, false, lang);
 
     return NextResponse.json({
       messages: savedMessages,
@@ -645,10 +611,10 @@ export async function POST(request: Request) {
     }
 
     const { timeline, whitelist, savedMessages, schemaPending } =
-      await fetchFourPortalMemory(supabase, user.id, true);
+      await fetchFourPortalMemory(supabase, user.id, true, lang);
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
-    let resolvedLang: Language = detectRequestedLanguage(question, lang);
+    let resolvedLang: Language = resolveSafetyBotLanguage(question, lang);
     let transcript = question || "Voice question";
     let reply = buildContextAwareFallbackReply({
       question: transcript,
@@ -671,17 +637,12 @@ export async function POST(request: Request) {
     let provider = "deterministic-fallback";
 
     if (apiKey) {
-      const uiLangLabel =
-        lang === "hi"
-          ? "Hindi (hi)"
-          : lang === "mr"
-            ? "Marathi (mr)"
-            : "English (en)";
+      const targetLangLabel = getSafetyBotLanguageLabel(resolvedLang);
 
       const systemInstruction = [
         "You are Dekh-Rekh Companion — a warm, attentive Indian family cyber-safety AI voice assistant.",
-        `Default UI language: ${uiLangLabel}. Set responseLanguage='${resolvedLang}' unless the user explicitly asks you to switch languages (e.g. 'talk in Marathi', 'मराठीत बोला', 'Hindi mein bolo', 'speak English') OR speaks directly in Hindi or Marathi. When switched, write reply, spokenSummary, and followUpQuestions STRICTLY in that target language (Devanagari for Hindi/Marathi).`,
-        "TRANSCRIPT SCRIPT RULE: If an audio clip is attached and the user speaks Hindi or Marathi (even if initial UI tab was English), write `transcript` in natural Devanagari script (देवनागरी) — NEVER Roman/Latin Hinglish spelling — keeping short tech/brand words like WhatsApp, OTP, UPI, PDF intact.",
+        `REQUIRED REPLY LANGUAGE: ${targetLangLabel} (code='${resolvedLang}'). Write \`reply\`, \`spokenSummary\`, and \`followUpQuestions\` STRICTLY in ${targetLangLabel}, even if the alert title, snippet, timeline, or user message uses another language. ONLY switch languages if the user explicitly asks you to switch (e.g. 'talk in Marathi', 'मराठीत बोला', 'Hindi mein bolo', 'speak English'). Set responseLanguage='${resolvedLang}'.`,
+        "TRANSCRIPT SCRIPT RULE: If an audio clip is attached, write `transcript` verbatim in the language the user actually spoke (Devanagari for Hindi/Marathi — never Roman/Latin Hinglish — keeping short tech/brand words like WhatsApp, OTP, UPI, PDF intact), while keeping `reply`, `spokenSummary`, and `followUpQuestions` strictly in the required reply language.",
         "STRICT GUARDRAILS: Identify as an AI safety companion (never bank, RBI, TRAI, CBI, or police; never claim legal proof). Never ask for OTP, UPI PIN, password, CVV, Aadhaar, or money transfers.",
         "UNKNOWN CALLER RULE: When an item is marked UNKNOWN (insufficient evidence), describe it as Unknown — NEVER claim it is Safe, Verified Safe, Critical, or a confirmed scam/flagged threat.",
         "Speak naturally and concisely like a caring family phone call. Reference relevant portal dates/scores briefly only when helpful.",
@@ -807,16 +768,8 @@ export async function POST(request: Request) {
               if (voiceAttachment && parsed.transcript?.trim()) {
                 transcript = parsed.transcript.trim();
               }
-              const scriptOrAskLang = detectRequestedLanguage(transcript, lang);
-              if (
-                parsed.responseLanguage === "en" ||
-                parsed.responseLanguage === "hi" ||
-                parsed.responseLanguage === "mr"
-              ) {
-                resolvedLang = parsed.responseLanguage;
-              } else {
-                resolvedLang = scriptOrAskLang;
-              }
+              // Keep the selected language deterministically unless the user explicitly asked to switch.
+              resolvedLang = resolveSafetyBotLanguage(transcript, lang);
 
               let candidateReply = parsed.reply.trim();
               let candidateSpoken = parsed.spokenSummary?.trim() || candidateReply;
@@ -833,7 +786,7 @@ export async function POST(request: Request) {
                         role: "user",
                         parts: [
                           {
-                            text: `${activeFocusLine}\n\nUSER QUESTION: "${transcript}"\n\nWrite a helpful 2-4 sentence Indian cyber-safety answer in ${resolvedLang} directly addressing whether this situation could be a phishing/scam risk and exactly how to verify safely. Do NOT repeat the user's question.`,
+                            text: `${activeFocusLine}\n\nUSER QUESTION: "${transcript}"\n\nWrite a helpful 2-4 sentence Indian cyber-safety answer STRICTLY in ${getSafetyBotLanguageLabel(resolvedLang)} directly addressing whether this situation could be a phishing/scam risk and exactly how to verify safely. Do NOT repeat the user's question.`,
                           },
                         ],
                       },
@@ -900,10 +853,31 @@ export async function POST(request: Request) {
                 detectEmergencyIntent(transcript);
               if (
                 detectEmergencyIntent(transcript) &&
-                !candidateReply.includes("1930")
+                (!candidateReply.includes("1930") ||
+                  !isReplyCompatibleWithLanguage(candidateReply, resolvedLang))
               ) {
                 candidateReply = buildEmergency1930Reply(resolvedLang);
                 candidateSpoken = candidateReply;
+              } else if (
+                !isReplyCompatibleWithLanguage(candidateReply, resolvedLang)
+              ) {
+                candidateReply = buildContextAwareFallbackReply({
+                  question: transcript,
+                  lang: resolvedLang,
+                  portalSource,
+                  threatId,
+                  threatTitle,
+                  threatSnippet,
+                  isUnknownCaller,
+                  timeline,
+                });
+                candidateSpoken = candidateReply;
+                followUpQuestions = buildTimelineStarterQuestions(
+                  timeline,
+                  resolvedLang,
+                  threatId,
+                  isUnknownCaller
+                );
               }
               reply = candidateReply;
               spokenSummary = sanitizeForSpeech(

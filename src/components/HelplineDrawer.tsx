@@ -34,6 +34,10 @@ import {
   VOICE_HELPLINE_COPY,
 } from "@/data/translations";
 import {
+  resolveActiveBotLanguage,
+  type BotLanguageOverride,
+} from "@/lib/safetyBotLanguage";
+import {
   buildAskSafetyBotPrompt,
   buildUnknownCallerContent,
   isUnknownCallerRecord,
@@ -212,10 +216,19 @@ export function SafetyHelplineWorkspace({
     helplineOpen,
     helplineContext,
     language,
+    languageVersion,
     setLanguage,
     openThreatDrawer,
     triggerEmergencySos,
   } = useUnityVault();
+
+  const [botLangOverride, setBotLangOverride] =
+    useState<BotLanguageOverride | null>(null);
+  const activeBotLanguage = resolveActiveBotLanguage(
+    language,
+    languageVersion,
+    botLangOverride
+  );
 
   const isVisible = variant === "page" || helplineOpen;
   const contextKey = `${helplineContext?.threatId ?? ""}|${helplineContext?.threatTitle ?? ""}|${language}`;
@@ -803,8 +816,11 @@ export function SafetyHelplineWorkspace({
 
         if (evt.type === "reply") {
           activeReplyLang = evt.resolvedLanguage ?? fallbackLang;
-          if (activeReplyLang !== language) {
-            setLanguage(activeReplyLang);
+          if (activeReplyLang !== fallbackLang) {
+            setBotLangOverride({
+              baseVersion: languageVersion,
+              lang: activeReplyLang,
+            });
           }
           if (evt.transcript) {
             setTurns((prev) =>
@@ -915,9 +931,8 @@ export function SafetyHelplineWorkspace({
     [
       helplineContext?.threatId,
       helplineContext?.threatTitle,
-      language,
+      languageVersion,
       playBase64Wav,
-      setLanguage,
       speakWithBrowserFallback,
       voiceEngine,
     ]
@@ -1070,7 +1085,7 @@ export function SafetyHelplineWorkspace({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             question: trimmed,
-            language,
+            language: activeBotLanguage,
             portalSource: resolvedFocus?.portalSource ?? "general",
             threatId: resolvedFocus?.threatId ?? null,
             threatTitle: resolvedFocus?.threatTitle,
@@ -1087,7 +1102,7 @@ export function SafetyHelplineWorkspace({
           tempUserId,
           wantsSpeak,
           mySession,
-          language
+          activeBotLanguage
         );
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -1097,7 +1112,7 @@ export function SafetyHelplineWorkspace({
           return;
         }
         const botTurnId = `b-${Date.now()}`;
-        const fb = HELPLINE_SAMPLE_SCRIPT[language].replyFallback;
+        const fb = HELPLINE_SAMPLE_SCRIPT[activeBotLanguage].replyFallback;
         setTurns((prev) => [
           ...prev,
           {
@@ -1105,7 +1120,7 @@ export function SafetyHelplineWorkspace({
             sender: "bot",
             text: fb,
             spokenSummary: fb,
-            lang: language,
+            lang: activeBotLanguage,
             createdAt: new Date().toISOString(),
           },
         ]);
@@ -1120,10 +1135,10 @@ export function SafetyHelplineWorkspace({
       }
     },
     [
+      activeBotLanguage,
       activeFocus,
       autoSpeakCall,
       consumeNdjsonBotStream,
-      language,
       sending,
       stopAudioPlayback,
       voiceEngine,
@@ -1175,7 +1190,7 @@ export function SafetyHelplineWorkspace({
             type: audioBlob.type || "audio/webm",
           })
         );
-        fd.append("language", language);
+        fd.append("language", activeBotLanguage);
         fd.append("portalSource", activeFocus?.portalSource ?? "general");
         if (activeFocus?.threatId) fd.append("threatId", activeFocus.threatId);
         if (activeFocus?.threatTitle)
@@ -1200,7 +1215,7 @@ export function SafetyHelplineWorkspace({
           tempUserId,
           wantsSpeak,
           mySession,
-          language
+          activeBotLanguage
         );
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -1210,7 +1225,7 @@ export function SafetyHelplineWorkspace({
           return;
         }
         const botTurnId = `b-${Date.now()}`;
-        const fb = HELPLINE_SAMPLE_SCRIPT[language].replyFallback;
+        const fb = HELPLINE_SAMPLE_SCRIPT[activeBotLanguage].replyFallback;
         setTurns((prev) => [
           ...prev,
           {
@@ -1218,7 +1233,7 @@ export function SafetyHelplineWorkspace({
             sender: "bot",
             text: fb,
             spokenSummary: fb,
-            lang: language,
+            lang: activeBotLanguage,
             createdAt: new Date().toISOString(),
           },
         ]);
@@ -1233,10 +1248,10 @@ export function SafetyHelplineWorkspace({
       }
     },
     [
+      activeBotLanguage,
       activeFocus,
       autoSpeakCall,
       consumeNdjsonBotStream,
-      language,
       sending,
       stopAudioPlayback,
       voiceEngine,
@@ -1305,7 +1320,7 @@ export function SafetyHelplineWorkspace({
         if (Rec) {
           const rec = new Rec();
           previewRecRef.current = rec;
-          rec.lang = LANG_SPEECH_CODE[language];
+          rec.lang = LANG_SPEECH_CODE[activeBotLanguage];
           rec.interimResults = true;
           rec.maxAlternatives = 1;
           rec.onresult = (ev) => {
@@ -1408,9 +1423,9 @@ export function SafetyHelplineWorkspace({
       setMicError("Microphone permission was blocked. Allow mic in browser.");
     }
   }, [
+    activeBotLanguage,
     autoSilenceSend,
     finishCallRecording,
-    language,
     sendRecordedVoiceClip,
     stopAudioPlayback,
     stopRecordingHardware,
@@ -1519,6 +1534,7 @@ export function SafetyHelplineWorkspace({
     terminateCallSession();
     setTurns([]);
     setEmergencyActive(false);
+    setBotLangOverride(null);
     await fetch("/api/safety-bot", { method: "DELETE" }).catch(() => {});
   };
 
@@ -1592,7 +1608,7 @@ export function SafetyHelplineWorkspace({
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-bold text-indigo-100">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                {formatDurationSec(callSeconds)} • {LANG_NATIVE_BADGE[language]}
+                {formatDurationSec(callSeconds)} • {LANG_NATIVE_BADGE[activeBotLanguage]}
               </span>
             </div>
             <p className="hidden text-[10px] text-indigo-100/90 line-clamp-1 sm:block">
@@ -1606,7 +1622,10 @@ export function SafetyHelplineWorkspace({
             <button
               key={lang}
               type="button"
-              onClick={() => setLanguage(lang)}
+              onClick={() => {
+                setBotLangOverride(null);
+                setLanguage(lang);
+              }}
               className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition-colors ${
                 language === lang
                   ? "bg-saffron-bright text-indigo-brand"

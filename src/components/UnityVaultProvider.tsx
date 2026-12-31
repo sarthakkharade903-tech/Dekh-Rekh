@@ -89,6 +89,7 @@ interface UnityVaultContextValue {
   vaultSchemaPending: boolean;
   profile: UserProfile | null;
   language: Language;
+  languageVersion: number;
   setLanguage: (lang: Language) => void;
   selectedMemberId: string;
   setSelectedMemberId: (id: string) => void;
@@ -172,6 +173,7 @@ export function UnityVaultProvider({
   const [vaultSchemaPending, setVaultSchemaPending] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [language, setLanguageState] = useState<Language>("en");
+  const [languageVersion, setLanguageVersion] = useState(0);
   const [selectedMemberId, setSelectedMemberId] = useState<string>("all");
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [pendingIncoming, setPendingIncoming] = useState<
@@ -402,6 +404,7 @@ export function UnityVaultProvider({
   const setLanguage = useCallback(
     (lang: Language) => {
       setLanguageState(lang);
+      setLanguageVersion((v) => v + 1);
       if (profile) {
         void fetch("/api/profile", {
           method: "PATCH",
@@ -927,6 +930,7 @@ export function UnityVaultProvider({
       vaultSchemaPending,
       profile,
       language,
+      languageVersion,
       setLanguage,
       selectedMemberId,
       setSelectedMemberId,
@@ -979,6 +983,7 @@ export function UnityVaultProvider({
       vaultSchemaPending,
       profile,
       language,
+      languageVersion,
       setLanguage,
       selectedMemberId,
       members,
